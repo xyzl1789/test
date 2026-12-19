@@ -529,6 +529,7 @@ enum AgentHandler: DomainHandler {
                 mode: open.approvalMode,
                 asksBeforeScreen: asksBeforeScreen,
                 allowsUnlock: allowsUnlock,
+                toolPolicies: open.toolPolicies ?? [],
                 promptInjection: resolved.promptInjection,
                 continueOnNetworkFailure: continueOnNetworkFailure,
                 mcpServers: resolved.mcpServers,
@@ -660,6 +661,10 @@ enum AgentHandler: DomainHandler {
             }
             if let unlock = prompt.allowsUnlock {
                 await AgentSessionTable.shared.setAllowsUnlock(unlock, session: prompt.sessionID)
+            }
+            // 工具权限策略随每条消息到达：宿主在下一次 shell_run 上用它再判。
+            if let policies = prompt.toolPolicies {
+                await AgentSessionTable.shared.setToolPolicies(policies, session: prompt.sessionID)
             }
             // The reader's instructions as the app has them now: a
             // conversation an agent opens from here inherits these, not the

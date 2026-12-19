@@ -625,6 +625,10 @@ public struct AgentOpenRequest: OperationRequest {
     /// it works to; holding it grants nothing — every mutation is still the
     /// host's to enforce. Nil for a conversation with no delegation.
     public var delegationBrief: AgentDelegationBrief?
+    /// 用户为单个工具设的权限策略（设置 ▸ 权限模式 ▸ 工具权限）：随会话打开
+    /// 下发一次，之后每条消息再带上当前的一份，改完下一个调用即生效。nil 或
+    /// 空表示全部按默认的每次询问。
+    public var toolPolicies: [AgentToolPolicy]?
 
     public init(
         projectID: String? = nil,
@@ -654,6 +658,7 @@ public struct AgentOpenRequest: OperationRequest {
         origin: String? = nil,
         openerSessionID: String? = nil,
         delegationBrief: AgentDelegationBrief? = nil,
+        toolPolicies: [AgentToolPolicy]? = nil,
     ) {
         self.projectID = projectID
         self.projectName = projectName
@@ -682,6 +687,7 @@ public struct AgentOpenRequest: OperationRequest {
         self.origin = origin
         self.openerSessionID = openerSessionID
         self.delegationBrief = delegationBrief
+        self.toolPolicies = toolPolicies
     }
 }
 
@@ -758,6 +764,10 @@ public struct AgentPromptRequest: OperationRequest {
     public var asksBeforeScreen: Bool?
     /// 独立解锁授权：新会话未传时关闭；已有会话未传时保留原值。
     public var allowsUnlock: Bool?
+    /// 用户为单个工具设的权限策略，每条消息带上当前的一份：nil 表示这条
+    /// 消息不改动会话已有的策略，空列表表示不再有规则。代理子会话的消息
+    /// 不携带，策略由打开它的会话决定。
+    public var toolPolicies: [AgentToolPolicy]?
     /// What this run is allowed to do, from the composer's pill: `plan` reads
     /// and answers without changing anything, `build` works as the approval
     /// mode allows, `auto` is a build run that stops asking. Not the approval
@@ -809,6 +819,7 @@ public struct AgentPromptRequest: OperationRequest {
         approvalMode: ApprovalMode? = nil,
         asksBeforeScreen: Bool? = nil,
         allowsUnlock: Bool? = nil,
+        toolPolicies: [AgentToolPolicy]? = nil,
         runMode: AgentRunMode? = nil,
         promptInjection: String? = nil,
         fromSessionID: String? = nil,
@@ -835,6 +846,7 @@ public struct AgentPromptRequest: OperationRequest {
         self.approvalMode = approvalMode
         self.asksBeforeScreen = asksBeforeScreen
         self.allowsUnlock = allowsUnlock
+        self.toolPolicies = toolPolicies
         self.runMode = runMode
         self.promptInjection = promptInjection
         self.fromSessionID = fromSessionID

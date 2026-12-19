@@ -211,6 +211,22 @@ enum AgentApprovals {
         case .preset:
             let project = entry.project.path
             let directory = try AgentRunCode.workingDirectory(run.workingDirectory, project: project)
+            // 用户把 shell_run 设为「总是允许」：宿主用与 agent 同一份策略
+            // 再判一次，命令的每个路径都 canonicalise 在作用域内才放行。
+            switch ToolPolicyAdmission.verdict(
+                entry.toolPolicies,
+                tool: AgentToolName.shellRun.rawValue,
+                spec: run.spec,
+                directory: directory,
+                project: project,
+            ) {
+            case .allow:
+                return .mobile(preset: nil)
+            case .deny:
+                throw ApelinError(.denied, "the user set this tool to denied, so the host runs none of its commands")
+            case .ask:
+                break
+            }
             guard let preset = await AgentRunCode.preset(
                 run.spec,
                 directory: directory,
@@ -352,6 +368,9 @@ actor AgentSessionTable {
         var asksBeforeScreen = true
         /// 仅继承 App 或开启者确认的独立解锁授权，旧会话默认关闭。
         var allowsUnlock = false
+        /// 用户为单个工具设的权限策略，随 open 与每条消息更新；宿主对
+        /// `shell_run` 用同一份规则再判一次。
+        var toolPolicies: [AgentToolPolicy] = []
         /// The reader's standing instructions, as the session opened with
         /// them: an agent's session has its opener's.
         var promptInjection: String? = nil
@@ -517,6 +536,14 @@ actor AgentSessionTable {
 
     func setAllowsUnlock(_ allows: Bool, session: String) {
         entries[session]?.allowsUnlock = allows
+    }
+
+    func setToolPolicies(_ policies: [AgentToolPolicy], session: String) {
+        entries[session]?.toolPolicies = policies
+    }
+
+    func toolPolicies(session: String) -> [AgentToolPolicy] {
+        entries[session]?.toolPolicies ?? []
     }
 
     /// The reader's standing instructions as they are now: a conversation an

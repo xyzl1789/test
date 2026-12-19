@@ -150,6 +150,104 @@ struct ApprovalMatrixTests {
     }
 
     @Test
+    func `工具权限: 禁止、总是允许、每次询问`() throws {
+        defer { home.remove() }
+        func presets(_ rule: ToolPolicyRule) -> ApprovalPresets {
+            var presets = ApprovalPresets.default
+            presets.toolPolicies = [rule]
+            return presets
+        }
+        // 禁止：三种模式都拒绝，理由是用户为这个工具设的策略。
+        let denied = presets(ToolPolicyRule(tool: .fileWrite, policy: .deny))
+        for mode in [ApprovalMode.confirm, .relaxed, .full] {
+            guard case let .deny(reason) = verdict(
+                mode, InvocationFacts(tool: .local(.fileWrite), pathCheck: .inside), presets: denied,
+            ) else {
+                Issue.record("\(mode) 下被设为禁止的工具应被拒绝")
+                continue
+            }
+            #expect(reason.contains("file_write"))
+        }
+        // 总是允许：不在命令预设里的命令也放行，证据说明来源是新策略。
+        let allowed = presets(ToolPolicyRule(tool: .shellRun, policy: .allow))
+        let rm = InvocationFacts(tool: .local(.shellRun), pathCheck: .inside, command: .argv(["rm", "-rf", "build"]))
+        #expect(verdict(.confirm, rm, presets: allowed) == .allow(.preset("tool-policy:shell_run")))
+        #expect(isAsk(verdict(.confirm, rm)))
+        // 每次询问：维持原来的判定。
+        let asked = presets(ToolPolicyRule(tool: .shellRun, policy: .ask))
+        #expect(isAsk(verdict(.confirm, rm, presets: asked)))
+        // 规则随预设一起编码、解码。
+        let data = try JSONEncoder().encode(allowed)
+        #expect(try JSONDecoder().decode(ApprovalPresets.self, from: data) == allowed)
+    }
+
+    @Test
+    func `工具权限的路径作用域: 界内放行, 界外退回询问`() {
+        defer { home.remove() }
+        var scoped = ApprovalPresets.default
+        scoped.toolPolicies = [ToolPolicyRule(tool: .shellRun, policy: .allow, scopes: ["Sources"])]
+        func runVerdict(_ argv: [String]) -> GateVerdict {
+            verdict(.confirm, InvocationFacts(tool: .local(.shellRun), pathCheck: .inside, command: .argv(argv)), presets: scoped)
+        }
+        #expect(runVerdict(["cat", "Sources/Tweak.m"]) == .allow(.preset("tool-policy:shell_run")))
+        #expect(runVerdict(["ls", "Sources"]) == .allow(.preset("tool-policy:shell_run")))
+        // 界外的路径、`..` 逃逸、脚本、分开写的选项值都退回询问。
+        #expect(isAsk(runVerdict(["cat", "README.md"])))
+        #expect(isAsk(runVerdict(["cat", "../outside"])))
+        #expect(isAsk(runVerdict(["ls", "Sources2"])))
+        #expect(isAsk(verdict(.confirm, InvocationFacts(
+            tool: .local(.shellRun), pathCheck: .inside, command: .script(interpreter: "sh", source: "cat Sources/Tweak.m"),
+        ), presets: scoped)))
+        // 文件工具按它命名的路径判断。
+        var files = ApprovalPresets.default
+        files.toolPolicies = [ToolPolicyRule(tool: .fileWrite, policy: .allow, scopes: ["Sources"])]
+        #expect(verdict(.confirm, InvocationFacts(tool: .local(.fileWrite), pathCheck: .inside, paths: ["Sources/A.m"]), presets: files)
+            == .allow(.preset("tool-policy:file_write")))
+        #expect(isAsk(verdict(.confirm, InvocationFacts(tool: .local(.fileWrite), pathCheck: .inside, paths: ["Packages/A.m"]), presets: files)))
+    }
+
+    @Test
+    func `强制必问的调用不受工具策略影响`() {
+        defer { home.remove() }
+        var presets = ApprovalPresets.default
+        presets.toolPolicies = [
+            ToolPolicyRule(tool: .gitBranchDelete, policy: .allow),
+            ToolPolicyRule(tool: .gitRestore, policy: .allow),
+            ToolPolicyRule(tool: .gitResetToRemote, policy: .allow),
+            ToolPolicyRule(tool: .shellRun, policy: .allow),
+        ]
+        for mode in [ApprovalMode.confirm, .relaxed, .full] {
+            #expect(isAsk(verdict(mode, InvocationFacts(tool: .local(.gitBranchDelete)), presets: presets)))
+            #expect(isAsk(verdict(mode, InvocationFacts(tool: .local(.gitResetToRemote)), presets: presets)))
+            var restore = InvocationFacts(tool: .local(.gitRestore))
+            restore.discardedPaths = ["Sources/Tweak.m"]
+            #expect(isAsk(verdict(mode, restore, presets: presets)))
+        }
+        // root 命令在 Strict 与 Relaxed 仍逐次询问，Full 才放行。
+        let root = InvocationFacts(tool: .local(.shellRun), pathCheck: .inside, command: .argv(["ls"]), runsAsRoot: true)
+        #expect(isAsk(verdict(.confirm, root, presets: presets)))
+        #expect(isAsk(verdict(.relaxed, root, presets: presets)))
+        #expect(verdict(.full, root, presets: presets) == .allow(.relaxed))
+        // 离开项目仍然拒绝，与策略无关。
+        #expect(isDeny(verdict(.confirm, InvocationFacts(
+            tool: .local(.fileWrite), pathCheck: .outside("../x"), paths: ["../x"],
+        ), presets: presets)))
+    }
+
+    @Test
+    func `旧的预设 JSON 没有工具策略字段也能解码`() throws {
+        defer { home.remove() }
+        let json = #"{"readTools":["file_read"],"systemTools":["apelin_device_respring"],"commands":[]}"#
+        let presets = try JSONDecoder().decode(ApprovalPresets.self, from: Data(json.utf8))
+        #expect(presets.toolPolicies.isEmpty)
+        #expect(presets.readTools == [.fileRead])
+        #expect(presets.systemTools == [.deviceRespring])
+        // 解码后仍是默认行为：读工具按预设放行，其余询问。
+        #expect(verdict(.confirm, InvocationFacts(tool: .local(.fileRead), pathCheck: .inside), presets: presets)
+            == .allow(.preset("file_read")))
+    }
+
+    @Test
     func `shell_run is classified by structure, not by prefix`() throws {
         defer { home.remove() }
         func classify(_ command: String) throws -> RunCodeInvocation {
