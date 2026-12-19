@@ -1,0 +1,776 @@
+import ApelinCore
+import ApelinProtocol
+import Darwin
+import Foundation
+
+/// `projectCheck` (Milestone 1 §5.4): structured diagnostics — a code, a
+/// severity, the field or file, the fixes the UI or the agent may offer —
+/// run after creation, before every build and after the environment
+/// changes. An error blocks the build; a warning does not. Nothing here
+/// writes anything.
+public struct ProjectCheck: Sendable {
+    public var store: ProjectStore
+    public var catalog: ExtensionCatalog
+    public var registry: EnvironmentRegistry
+    /// The install root the session host assigned: whether the device runs
+    /// what a toolchain builds at all (`HostSigning`) is decided under it.
+    /// Nil checks the project alone.
+    public var installRoot: String?
+
+    /// The oldest iOS a Swift project builds for. The schema lets a project
+    /// name 15.0, the oldest iOS a rootless or roothide bootstrap runs on;
+    /// C and Objective-C build there, Swift does not (issue #71).
+    public static let swiftDeploymentTarget = "16.0"
+
+    /// Below this much free space a build fails; below `lowSpace` it warns.
+    public var minimumSpace: UInt64 = 64 << 20
+    public var lowSpace: UInt64 = 512 << 20
+
+    public init(
+        store: ProjectStore,
+        catalog: ExtensionCatalog,
+        registry: EnvironmentRegistry,
+        installRoot: String? = nil,
+    ) {
+        self.store = store
+        self.catalog = catalog
+        self.registry = registry
+        self.installRoot = installRoot
+    }
+
+    public struct Result: Sendable {
+        public var diagnostics: [ProjectDiagnostic]
+        public var digests: ApprovalDigests?
+        /// The document the digests were cut from, once it parsed and validated.
+        public var project: ProjectDocument?
+
+        public var passed: Bool {
+            !diagnostics.contains { $0.severity == .error }
+        }
+    }
+
+    /// `environment`, when given, stands in for the binding the project file
+    /// names: the check a switch to it would pass or fail, before anything is
+    /// written. The description digests do not include the binding.
+    public func run(projectID: String, environment: ProjectDocument.EnvironmentBinding? = nil) -> Result {
+        do {
+            let (_, root) = try store.root(of: projectID)
+            return run(root: root, environment: environment)
+        } catch {
+            return Result(diagnostics: [
+                ProjectDiagnostic(code: "project.notFound", severity: .error, message: String(describing: error)),
+            ])
+        }
+    }
+
+    /// The binding `choice` names, resolved in the registry: its digests are
+    /// the registry's, and a component it names that is not registered is
+    /// `notFound`. A nil component keeps the one `current` binds.
+    public func binding(
+        _ choice: ProjectEnvironmentChoice,
+        replacing current: ProjectDocument.EnvironmentBinding,
+    ) throws -> ProjectDocument.EnvironmentBinding {
+        var binding = current
+        if let id = choice.toolchainID {
+            guard let toolchain = try registry.toolchain(id) else {
+                throw ApelinError(.notFound, "toolchain \(id) is not registered on this device")
+            }
+            binding.toolchain = ProjectDocument.Binding(id: toolchain.id, digest: toolchain.digest)
+        }
+        if let id = choice.sdkID {
+            guard let sdk = try registry.sdk(id) else {
+                throw ApelinError(.notFound, "SDK \(id) is not registered on this device")
+            }
+            binding.sdk = ProjectDocument.Binding(id: sdk.id, digest: sdk.digest)
+        }
+        return binding
+    }
+
+    public func run(root: URL, environment: ProjectDocument.EnvironmentBinding? = nil) -> Result {
+        var out: [ProjectDiagnostic] = []
+        func add(
+            _ code: String,
+            _ severity: DiagnosticSeverity,
+            _ message: String,
+            file: String? = nil,
+            field: String? = nil,
+            fixes: [String] = [],
+        ) {
+            out.append(ProjectDiagnostic(
+                code: code,
+                severity: severity,
+                message: message,
+                file: file,
+                field: field,
+                fixes: fixes,
+            ))
+        }
+
+        // 1. The format and every input path.
+        let data: Data
+        do {
+            data = try ProjectFiles.read(ProjectStore.projectFileName, in: root)
+        } catch {
+            add("project.unreadable", .error, String(describing: error), file: ProjectStore.projectFileName)
+            return Result(diagnostics: out)
+        }
+        let document: JSONDocument
+        do {
+            document = try StrictJSON.parse(data)
+        } catch {
+            add("project.json", .error, String(describing: error), file: ProjectStore.projectFileName)
+            return Result(diagnostics: out)
+        }
+        let problems = ProjectValidation.errors(document)
+        guard problems.isEmpty, var project = try? ProjectDocument(document: document) else {
+            for problem in problems {
+                let (field, message) = Self.split(problem)
+                add("project.invalid", .error, message, file: ProjectStore.projectFileName, field: field)
+            }
+            return Result(diagnostics: out)
+        }
+        if let environment {
+            project.environment = environment
+        }
+        var digests: ApprovalDigests?
+        do {
+            digests = try ApprovalDigests.compute(document, root: root)
+        } catch {
+            add(
+                "project.description.uncomputable",
+                .error,
+                "the build or packaging description cannot be computed: \(error)",
+                file: ProjectStore.projectFileName,
+                fixes: ["openProjectFile"],
+            )
+        }
+
+        // Every input path, and which languages the project really compiles:
+        // expanding the sources here is what the toolchain and SDK are then
+        // asked about.
+        var compilesSwift = !(project.swiftModules ?? []).isEmpty
+        var usesCXXInterop = false
+        var usesCXX = false
+        var usesObjC = false
+        var compilesClang = false
+        for (index, product) in project.products.enumerated() {
+            let field = "/products/\(index)"
+            var languages: Set<SourceLanguage> = []
+            var unknownSources: Set<String> = []
+            for pattern in product.sources {
+                for match in checkGlob(pattern, root: root, field: "\(field)/sources", add: add) {
+                    guard let language = SourceLanguage(path: match.relative) else {
+                        if unknownSources.insert(match.relative).inserted {
+                            add(
+                                "project.source.unsupported",
+                                .error,
+                                "\(match.relative) is not a .c, .m, .cpp, .cc, .cxx, .mm or .swift source",
+                                file: match.relative,
+                                field: "\(field)/sources",
+                            )
+                        }
+                        continue
+                    }
+                    languages.insert(language)
+                    usesCXX = usesCXX || language.isCXX
+                    usesObjC = usesObjC || language.isObjC
+                    compilesClang = compilesClang || language != .swift
+                }
+            }
+            if languages.contains(.swift) {
+                compilesSwift = true
+            }
+            if let header = product.bridgingHeader {
+                do {
+                    _ = try ProjectFiles.read(header, in: root)
+                } catch {
+                    add(
+                        "project.bridgingHeader.missing",
+                        .error,
+                        String(describing: error),
+                        file: header,
+                        field: "\(field)/bridgingHeader",
+                        fixes: ["openProjectFile"],
+                    )
+                }
+                if !languages.contains(.swift) {
+                    add(
+                        "project.bridgingHeader.unused",
+                        .error,
+                        "\(header) is the bridging header, but \(product.id) compiles no .swift source",
+                        file: header,
+                        field: "\(field)/bridgingHeader",
+                    )
+                }
+            }
+            for pattern in product.resources ?? [] {
+                checkGlob(pattern, root: root, field: "\(field)/resources", add: add)
+            }
+            for path in product.headerSearchPaths ?? [] {
+                checkDirectory(path, root: root, field: "\(field)/headerSearchPaths", add: add)
+            }
+            // The interop this product builds with, resolved as the build
+            // resolves it. A contradiction is reported here too, for a
+            // project that reached the check without validation.
+            var interop = CXXInteropSettings.disabled
+            do {
+                interop = try project.cxxInteropSettings(for: product)
+            } catch let error as CXXInteropError {
+                add("project.cxxInterop", .error, error.reason, field: error.field ?? field)
+            } catch {
+                add("project.cxxInterop", .error, String(describing: error), field: field)
+            }
+            if interop.enabled {
+                usesCXXInterop = true
+                if !languages.contains(.swift), (product.swiftModules ?? []).isEmpty {
+                    add(
+                        "project.cxxInterop.noSwift",
+                        .error,
+                        "\(product.id) turns on Swift's C++ interop but compiles no .swift source and names no swift module: "
+                            + "interop is a property of the product's Swift code",
+                        field: "\(field)/cxxInterop",
+                    )
+                }
+                // The importer skips the bridging header entirely while
+                // interop is on, silently, so the two are refused together.
+                if let header = product.bridgingHeader {
+                    add(
+                        "project.cxxInterop.bridgingHeader",
+                        .error,
+                        "\(header) cannot be combined with C++ interop: Swift's importer drops the bridging header "
+                            + "when -cxx-interoperability-mode is on; declare those C declarations in a module of a "
+                            + "module.modulemap under headerSearchPaths instead",
+                        file: header,
+                        field: "\(field)/bridgingHeader",
+                        fixes: ["openProjectFile"],
+                    )
+                }
+            }
+            for path in (product.frameworkSearchPaths ?? []) + (product.librarySearchPaths ?? []) {
+                checkDirectory(path, root: root, field: "\(field)/searchPaths", add: add)
+            }
+            for (key, path) in [("infoPlist", product.infoPlist), ("entitlements", product.entitlements)] {
+                guard let path else { continue }
+                do {
+                    let contents = try ProjectFiles.read(path, in: root)
+                    if (try? PropertyListSerialization.propertyList(from: contents, format: nil)) == nil {
+                        add(
+                            "project.plist.invalid",
+                            .error,
+                            "\(path) is not a property list",
+                            file: path,
+                            field: "\(field)/\(key)",
+                        )
+                    }
+                } catch {
+                    add(
+                        "project.file.missing",
+                        .error,
+                        String(describing: error),
+                        file: path,
+                        field: "\(field)/\(key)",
+                        fixes: ["openProjectFile"],
+                    )
+                }
+            }
+        }
+        for (index, module) in (project.swiftModules ?? []).enumerated() {
+            var unknownSources: Set<String> = []
+            for pattern in module.sources {
+                for match in checkGlob(pattern, root: root, field: "/swiftModules/\(index)/sources", add: add)
+                    where SourceLanguage(path: match.relative) != .swift && unknownSources.insert(match.relative).inserted
+                {
+                    add(
+                        "project.source.unsupported",
+                        .error,
+                        "\(match.relative) is not a .swift source",
+                        file: match.relative,
+                        field: "/swiftModules/\(index)/sources",
+                    )
+                }
+            }
+            for path in module.headerSearchPaths ?? [] {
+                checkDirectory(path, root: root, field: "/swiftModules/\(index)/headerSearchPaths", add: add)
+            }
+        }
+        for (index, entry) in project.package.layout.enumerated() {
+            if let file = entry.file, (try? ProjectFiles.read(file, in: root)) == nil {
+                add(
+                    "package.file.missing",
+                    .error,
+                    "\(file) is not a regular file inside the project",
+                    file: file,
+                    field: "/package/layout/\(index)/file",
+                )
+            }
+        }
+        for (script, path) in project.package.maintainerScripts?.all ?? [] {
+            guard let contents = try? ProjectFiles.read(path, in: root) else {
+                add(
+                    "package.script.missing",
+                    .error,
+                    "\(path) is not a regular file inside the project",
+                    file: path,
+                    field: "/package/maintainerScripts/\(script)",
+                )
+                continue
+            }
+            if String(data: contents, encoding: .utf8) == nil {
+                add(
+                    "package.script.encoding",
+                    .error,
+                    "\(path) is not UTF-8 text",
+                    file: path,
+                    field: "/package/maintainerScripts/\(script)",
+                )
+            }
+        }
+        for (index, step) in project.build.steps.enumerated() {
+            if case let .script(id, _, file, _, _, _) = step {
+                if (try? ProjectFiles.read(file, in: root)) == nil {
+                    add(
+                        "build.script.missing",
+                        .error,
+                        "script \(id): \(file) is not a regular file inside the project",
+                        file: file,
+                        field: "/build/steps/\(index)/file",
+                    )
+                }
+                add(
+                    "build.script.reviewed",
+                    .note,
+                    "script \(id) runs project code as the mobile user in the project folder; in Strict mode, its contents are reviewed with the build description",
+                    file: file,
+                    field: "/build/steps/\(index)",
+                )
+            }
+        }
+
+        // 2. The toolchain and the SDK, and what the project asks of them.
+        let toolchain = (try? registry.toolchain(project.environment.toolchain.id)) ?? nil
+        if let reason = installRoot.flatMap({ HostSigning.toolchainRefusal(installRoot: $0) })
+            ?? toolchain?.compatibility?.unavailableReason
+            ?? HostCPU.toolchainRefusal
+        {
+            add("environment.device.toolchain", .error, reason, field: "/environment/toolchain")
+        }
+        if let toolchain {
+            if toolchain.digest != project.environment.toolchain.digest {
+                add(
+                    "environment.toolchain.changed",
+                    .error,
+                    "toolchain \(toolchain.id) was registered again with other contents; rebind the project to use it",
+                    field: "/environment/toolchain",
+                    fixes: ["rebindToolchain"],
+                )
+            }
+            let tools = ["clang", "lipo", "dsymutil", "strip"] + (compilesSwift ? ["swiftc"] : [])
+            for tool in tools where access(toolchain.tool(tool).path, X_OK) != 0 {
+                add(
+                    "environment.toolchain.incomplete",
+                    .error,
+                    "toolchain \(toolchain.id) has no runnable \(tool)",
+                    field: "/environment/toolchain",
+                    fixes: ["repairToolchain"],
+                )
+            }
+            if compilesSwift, !toolchain.components.contains("swift") {
+                add(
+                    "environment.toolchain.noSwift",
+                    .error,
+                    "toolchain \(toolchain.id) was set up without the Swift component, and this project compiles Swift",
+                    field: "/products",
+                    fixes: ["addSwiftComponent"],
+                )
+            }
+            // Swift's C++ interop arrived with Swift 5.9, which Command Line
+            // Tools 15.0 carries.
+            if usesCXXInterop, toolchain.version.compare("15.0", options: .numeric) == .orderedAscending {
+                add(
+                    "environment.toolchain.cxxInterop",
+                    .error,
+                    "toolchain \(toolchain.id) (Command Line Tools \(toolchain.version)) cannot compile Swift's C++ interop: "
+                        + "it needs Command Line Tools 15.0 (Swift 5.9) or newer",
+                    field: "/environment/toolchain",
+                    fixes: ["repairToolchain"],
+                )
+            }
+        } else {
+            add(
+                "environment.toolchain.missing",
+                .error,
+                "toolchain \(project.environment.toolchain.id) is not registered",
+                field: "/environment/toolchain",
+                fixes: ["setUpToolchain", "rebindToolchain"],
+            )
+        }
+        // The tools' machine code is the M1's (`HostCPU`): on an older CPU
+        // Swift, and clang building a module, stop on an illegal instruction.
+        if compilesSwift {
+            let refusal: String? = if let requirements = toolchain?.swiftRequirements {
+                requirements.unavailableReason
+            } else {
+                HostCPU.swiftRefusal
+            }
+            if let refusal {
+                add("environment.device.swift", .error, refusal, field: "/products")
+            }
+        }
+        // C++ files get cxxFlags after cFlags, and -fcxx-modules is theirs:
+        // both lists are what the C++ compile line may carry.
+        // Below iOS 16 the Swift frontend force-loads a back-deployment
+        // library (swiftCompatibility56, named by every frontend from CLT 15.0
+        // on) that only Xcode carries for iOS; a retargeted Command Line Tools
+        // tree has none, so the link fails.
+        if project.language == .swift,
+           project.deploymentTarget.compare(Self.swiftDeploymentTarget, options: .numeric) == .orderedAscending
+        {
+            let major = project.deploymentTarget.split(separator: ".").first.map(String.init) ?? project.deploymentTarget
+            add(
+                "project.swift.deploymentTarget",
+                .error,
+                "Swift projects need a deployment target of \(Self.swiftDeploymentTarget) or later (currently "
+                    + "\(project.deploymentTarget)): the Command Line Tools lack the Xcode libraries Swift needs on "
+                    + "iOS \(major); raise the deployment target to \(Self.swiftDeploymentTarget), or use Objective-C "
+                    + "or C for iOS \(major)",
+                field: "/deploymentTarget",
+            )
+        }
+        let modules = [project.configurations.Debug, project.configurations.Release].contains { configuration in
+            ((configuration.cFlags ?? []) + (configuration.cxxFlags ?? [])).contains {
+                $0.hasPrefix("-fmodules") || $0.hasPrefix("-fcxx-modules")
+            }
+        }
+        if modules, !(toolchain?.clangModuleCPUFeatures ?? ["FEAT_SHA3"]).allSatisfy(HostCPU.has) {
+            add(
+                "environment.device.clangModules",
+                .error,
+                "clang modules (-fmodules, @import) cannot be built on this device: Apple's clang uses an "
+                    + "instruction its CPU lacks (FEAT_SHA3, from the A13 on); drop the flag and #import headers",
+                field: "/configurations",
+            )
+        }
+        // The Swift C++ importer builds every imported header as a clang
+        // module, with that same clang: a CPU that cannot run the module
+        // machinery cannot run interop either.
+        if usesCXXInterop, !(toolchain?.clangModuleCPUFeatures ?? ["FEAT_SHA3"]).allSatisfy(HostCPU.has) {
+            add(
+                "environment.device.clangModules",
+                .error,
+                "Swift's C++ interop imports headers as clang modules, which Apple's clang cannot build on this device: "
+                    + "it uses an instruction its CPU lacks (FEAT_SHA3, from the A13 on); put the C++ behind a C facade",
+                field: "/products",
+            )
+        }
+        for (name, config) in [("Debug", project.configurations.Debug), ("Release", project.configurations.Release)] {
+            guard let options = config.obfuscation else { continue }
+            let base = "/configurations/\(name)/obfuscation"
+            for reference in ProtectionFiles.references(options) {
+                do {
+                    _ = try ProtectionFiles.read(reference, in: root)
+                } catch {
+                    add("project.obfuscation.input", .error, String(describing: error),
+                        file: reference.path, field: "\(base)/\(reference.field)")
+                }
+            }
+            if options.objcHeaderMap != nil, !usesObjC {
+                add("project.obfuscation.objcHeaderMapUnused", .error,
+                    "映射头只用于 Objective-C／Objective-C++，当前项目没有相应源码。",
+                    field: "\(base)/objcHeaderMap")
+            }
+            if !(options.clangPassPlugins ?? []).isEmpty, !compilesClang {
+                add("project.obfuscation.clangPassPluginUnused", .error,
+                    "Clang pass 插件需要 C、C++、Objective-C 或 Objective-C++ 源码。",
+                    field: "\(base)/clangPassPlugins")
+            }
+            if !(options.swiftPassPlugins ?? []).isEmpty {
+                if !compilesSwift {
+                    add("project.obfuscation.swiftPassPluginUnused", .error,
+                        "Swift pass 插件需要 Swift 源码或项目自带的 Swift 模块。",
+                        field: "\(base)/swiftPassPlugins")
+                }
+                if !ProtectionFiles.supportsSwiftPassPlugins(version: toolchain?.swiftRequirements?.version) {
+                    add("environment.toolchain.swiftPassPluginUnsupported", .error,
+                        "Swift pass 插件要求工具链明确登记 Swift 6.0 或更新版本；不能从 CLT 版本推断支持。",
+                        field: "\(base)/swiftPassPlugins", fixes: ["rebindToolchain"])
+                }
+            }
+            if !(options.clangPassPlugins ?? []).isEmpty || !(options.swiftPassPlugins ?? []).isEmpty {
+                add("project.obfuscation.pluginExecution", .warning,
+                    "编译插件会在编译器进程内执行本地代码，不是沙盒插件；只使用可信且匹配该编译器 ABI 的插件。",
+                    field: base)
+            }
+            if options.cxxObfusheader == true {
+                if !usesCXX && !usesCXXInterop {
+                    add("project.obfuscation.cxxObfusheaderUnused", .error,
+                        "obfusheader 需要 C++、Objective-C++ 源码或 Swift C++ 互操作。",
+                        field: "\(base)/cxxObfusheader")
+                }
+                for (pIndex, product) in project.products.enumerated()
+                    where product.cxxStandard == "c++11" || product.cxxStandard == "gnu++11"
+                {
+                    add("project.obfuscation.cxxObfusheaderStandard", .error,
+                        "obfusheader 需要 C++14 或更高标准，\(product.id) 当前为 \(product.cxxStandard ?? "")。",
+                        field: "/products/\(pIndex)/cxxStandard")
+                }
+            }
+            if options.stringEncryption == true {
+                add("project.obfuscation.stringEncryption", .warning,
+                    "字符串加密只改写可安全识别的私有 IR 常量；运行时元数据、日志格式和无法完整解析的常量会保留，整次构建不复用缓存。",
+                    field: "\(base)/stringEncryption")
+            }
+            if options.autoObjCRename == true {
+                if !usesObjC {
+                    add("project.obfuscation.autoObjCRenameUnused", .error,
+                        "自动改名需要 Objective-C 或 Objective-C++ 源码。", field: "\(base)/autoObjCRename")
+                }
+                if compilesSwift {
+                    add("project.obfuscation.autoObjCRenameSwift", .error,
+                        "自动改名暂不支持 Swift 混编或 Swift 模块；未验证的桥接接口不能自动改名。", field: "\(base)/autoObjCRename")
+                }
+                add("project.obfuscation.autoObjCRename", .warning,
+                    "自动改名会改变运行时名称。已知的系统、资源、属性及字符串引用会被排除，但运行时拼接、远程配置或预编译库中的引用仍须手工排除并验证；整次构建不复用缓存。", field: base)
+            }
+            if BasicProtection.rewritesIR(options) {
+                add("project.obfuscation.irRewrite", .warning,
+                    "IR 变换停用编译缓存，只处理可识别的标量指令及分支；特殊函数可能保持原样。编译器版本不兼容时构建直接失败，不回退到未保护对象。",
+                    field: base)
+            }
+            if options.hideInlines == true, !usesCXX, !usesCXXInterop {
+                add("project.obfuscation.hideInlinesUnused", .warning,
+                    "已设置内联隐藏，但项目不编译 C++、Objective-C++，也未启用 C++ 互操作。",
+                    field: "/configurations/\(name)/obfuscation/hideInlines")
+            }
+            if let reflection = options.swiftReflection, reflection != .full, !compilesSwift {
+                add("project.obfuscation.swiftReflectionUnused", .warning,
+                    "已设置反射控制，但项目没有 Swift 源码。",
+                    field: "/configurations/\(name)/obfuscation/swiftReflection")
+            }
+        }
+        let sdk = (try? registry.sdk(project.environment.sdk.id)) ?? nil
+        if let sdk {
+            if sdk.digest != project.environment.sdk.digest {
+                add(
+                    "environment.sdk.changed",
+                    .error,
+                    "SDK \(sdk.id) was registered again with other contents; rebind the project to use it",
+                    field: "/environment/sdk",
+                    fixes: ["rebindSDK"],
+                )
+            }
+            var isDirectory: ObjCBool = false
+            if !FileManager.default.fileExists(atPath: sdk.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
+                add(
+                    "environment.sdk.gone",
+                    .error,
+                    "SDK \(sdk.id) is registered at \(sdk.path), which no longer exists; import the SDK again",
+                    field: "/environment/sdk",
+                    fixes: ["importSDK"],
+                )
+            }
+            if sdk.version.compare(project.deploymentTarget, options: .numeric) == .orderedAscending {
+                add(
+                    "environment.sdk.tooOld",
+                    .warning,
+                    "SDK \(sdk.version) is older than the deployment target \(project.deploymentTarget); only APIs declared by that SDK are available",
+                    field: "/deploymentTarget",
+                    fixes: ["rebindSDK", "rebindToolchain"],
+                )
+            }
+            if let toolchain, !toolchain.reads(sdkVersion: sdk.version) {
+                add(
+                    "environment.sdk.tooNewForToolchain",
+                    .error,
+                    "toolchain \(toolchain.id) (Command Line Tools \(toolchain.version)) supports iPhoneOS SDKs up to "
+                        + "\(toolchain.newestSDK ?? sdk.version); SDK \(sdk.version) is outside that supported range",
+                    field: "/environment/sdk",
+                    fixes: ["rebindSDK", "rebindToolchain"],
+                )
+            }
+            if compilesSwift, let toolchain, let newest = toolchain.newestSDK,
+               newest.split(separator: ".").first != sdk.version.split(separator: ".").first
+            {
+                add(
+                    "environment.sdk.swiftMacros",
+                    .warning,
+                    "toolchain \(toolchain.id)'s Swift macros are those of the iPhoneOS \(newest) SDK; with SDK "
+                        + "\(sdk.version) a macro such as @Observable can expand to code that SDK does not declare",
+                    field: "/environment/sdk",
+                    fixes: ["rebindSDK"],
+                )
+            }
+            if compilesSwift {
+                // The iOS 27 SDK carries Swift interfaces for arm64e only.
+                let module = sdk.path + "/usr/lib/swift/Swift.swiftmodule/"
+                for bootstrap in project.architectures.bootstraps {
+                    for arch in project.architectures[bootstrap] ?? [] where !FileManager.default.fileExists(
+                        atPath: module + "\(arch.rawValue)-apple-ios.swiftinterface",
+                    ) {
+                        add(
+                            "environment.sdk.noSwiftArchitecture",
+                            .warning,
+                            "SDK \(sdk.id) has no Swift interface for \(arch.rawValue), so the \(bootstrap.rawValue) "
+                                + "build cannot compile Swift for it; drop \(arch.rawValue) there or bind an SDK that has one",
+                            field: "/architectures/\(bootstrap.rawValue)",
+                            fixes: ["rebindSDK"],
+                        )
+                    }
+                }
+            }
+            let frameworks = Set(project.products.flatMap { ($0.frameworks ?? []) + ($0.weakFrameworks ?? []) })
+            for framework in frameworks.sorted() {
+                let public_ = sdk.path + "/System/Library/Frameworks/\(framework).framework"
+                let supported = catalog.usable.contains { item in
+                    (item.manifest?.support ?? [:]).values.contains { ($0.frameworks ?? []).contains(framework) }
+                }
+                if !FileManager.default.fileExists(atPath: public_), !supported {
+                    add(
+                        "environment.sdk.framework",
+                        .warning,
+                        "\(framework).framework is not in SDK \(sdk.id)",
+                        field: "/products",
+                    )
+                }
+            }
+        } else {
+            add(
+                "environment.sdk.missing",
+                .error,
+                "SDK \(project.environment.sdk.id) is not registered",
+                field: "/environment/sdk",
+                fixes: ["importSDK", "rebindSDK"],
+            )
+        }
+
+        // 3. Extensions the project uses.
+        if catalog.usableExtension(project.template.extensionID) == nil {
+            add(
+                "extension.template.missing",
+                .note,
+                "the extension \(project.template.extensionID) that made this project is not installed; the project still edits and builds",
+                field: "/template",
+            )
+        }
+        var runtimeDependencies: Set<String> = []
+        for (index, product) in project.products.enumerated() {
+            for (supportIndex, support) in (product.extensionSupport ?? []).enumerated() {
+                let field = "/products/\(index)/extensionSupport/\(supportIndex)"
+                guard let found = catalog.usableExtension(support.extension),
+                      let component = found.manifest?.support?[support.component]
+                else {
+                    add(
+                        "extension.support.missing",
+                        .error,
+                        "\(support.extension) (\(support.component)) is not installed; install it with your preferred package manager to build",
+                        field: field,
+                        fixes: ["installExtension"],
+                    )
+                    continue
+                }
+                for bootstrap in project.architectures.bootstraps {
+                    if component.linkStubDirectories != nil, component.linkStubDirectories?[bootstrap] == nil {
+                        add(
+                            "extension.support.bootstrap",
+                            .error,
+                            "\(support.extension) (\(support.component)) has no link stubs for \(bootstrap.rawValue)",
+                            field: field,
+                        )
+                    }
+                    for dependency in component.runtimeDependencies?[bootstrap] ?? [] {
+                        runtimeDependencies.insert(dependency)
+                    }
+                }
+            }
+        }
+
+        // 4. Package relations, filter, layout.
+        let declared = Set((project.package.depends ?? []).map { Self.relationName($0) })
+            .union(project.architectures.bootstraps.flatMap {
+                (project.package.dependsByBootstrap?[$0] ?? []).map { Self.relationName($0) }
+            })
+        for dependency in runtimeDependencies.sorted() where !declared.contains(Self.relationName(dependency)) {
+            add(
+                "package.dependency.missing",
+                .warning,
+                "a support component needs \(dependency) at run time; add it to package.depends",
+                field: "/package/depends",
+                fixes: ["addDependency"],
+            )
+        }
+        if let filter = project.package.tweakFilter, (filter.bundles ?? []).isEmpty,
+           (filter.executables ?? []).isEmpty, (filter.classes ?? []).isEmpty
+        {
+            add("package.filter.empty", .error, "the tweak filter selects no process", field: "/package/tweakFilter")
+        }
+
+        // 5. Space, a writable work directory, signing and installing.
+        for (label, directory) in [("project", root), ("build", store.buildsDirectory.deletingLastPathComponent())] {
+            var info = statfs()
+            if statfs(directory.path, &info) == 0 {
+                let free = UInt64(info.f_bavail) * UInt64(info.f_bsize)
+                let freeText = ByteCountFormatter.string(fromByteCount: Int64(clamping: free), countStyle: .file)
+                if free < minimumSpace {
+                    add(
+                        "space.exhausted",
+                        .error,
+                        "only \(freeText) free for the \(label) folder; free up space to build",
+                        fixes: ["freeSpace"],
+                    )
+                } else if free < lowSpace {
+                    add("space.low", .warning, "only \(freeText) free for the \(label) folder", fixes: ["freeSpace"])
+                }
+            }
+            if access(directory.path, W_OK) != 0 {
+                add("workdir.readOnly", .error, "the \(label) folder is not writable")
+            }
+        }
+        add("install.service", .note, "installing needs Irisin; building does not")
+        return Result(diagnostics: out, digests: digests, project: project)
+    }
+
+    @discardableResult
+    private func checkGlob(
+        _ pattern: String,
+        root: URL,
+        field: String,
+        add: (String, DiagnosticSeverity, String, String?, String?, [String]) -> Void,
+    ) -> [ProjectGlob.Match] {
+        do {
+            let matches = try ProjectGlob.expand(pattern, in: root)
+            if matches.isEmpty {
+                add("project.glob.empty", .error, "\(pattern) matches no file", nil, field, ["openProjectFolder"])
+            }
+            return matches
+        } catch {
+            add("project.path.outside", .error, String(describing: error), nil, field, [])
+            return []
+        }
+    }
+
+    private func checkDirectory(
+        _ path: String,
+        root: URL,
+        field: String,
+        add: (String, DiagnosticSeverity, String, String?, String?, [String]) -> Void,
+    ) {
+        do {
+            let real = try ProjectFiles.resolve(path, in: root)
+            var info = stat()
+            if stat(real, &info) != 0 || info.st_mode & S_IFMT != S_IFDIR {
+                add("project.directory.missing", .error, "\(path) is not a folder", nil, field, [])
+            }
+        } catch {
+            add("project.directory.missing", .error, String(describing: error), nil, field, [])
+        }
+    }
+
+    /// `"/products/0/sources: …"` → (`/products/0/sources`, `…`).
+    static func split(_ problem: String) -> (String?, String) {
+        guard let range = problem.range(of: ": ") else { return (nil, problem) }
+        return (String(problem[..<range.lowerBound]), String(problem[range.upperBound...]))
+    }
+
+    static func relationName(_ relation: String) -> String {
+        String(relation.split(separator: " ").first ?? Substring(relation))
+    }
+}

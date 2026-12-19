@@ -1,0 +1,6 @@
+{
+  "name": "FreeType (in libghostty)",
+  "url": "https://freetype.org",
+  "version": "2.13.2",
+  "note": "编入 libghostty-spm 2.2.2026120701 的预编译静态库 libghostty.a（Ghostty e92100b9874c，GhosttyKit.xcframework upstream.e92100b9874c）；该静态库未附独立许可文件。来源：https://deps.files.ghostty.org/freetype-1220b81f6ecfb3fd222f76cf9106fecfa6554ab07ec7fdc4124b9bb063ae2adf969d.tar.gz 中的 docs/FTL.TXT、src/bdf/README、src/pcf/README。FreeType 可选择 FTL 或 GPL-2.0-or-later；本应用选择 FTL，二进制再分发要求的署名位于许可首行。随包保留 Ghostty 固定版本的 FTL.TXT 及 BDF、PCF 驱动说明，不分发用于选择双许可的 LICENSE.TXT。"
+}

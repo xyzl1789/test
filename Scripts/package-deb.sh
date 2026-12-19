@@ -1,0 +1,607 @@
+#!/usr/bin/env bash
+# Package one build of Apelin.app (its widget extension inside), apelind and
+# its workers as a .deb for one bootstrap layout, ad-hoc signed with ldid, and verify what was packaged: the
+# entitlements read back out of the signed binaries, no build path in any of
+# them, no placeholder left in anything shipped.
+
+set -Eeuo pipefail
+
+repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+
+if [[ "$#" -ne 13 ]]; then
+    echo "usage: $0 <app> <daemon> <control> <app-entitlements> <daemon-entitlements> <launch-plist> <output-deb> <package-id> <version> <architecture> <install-prefix> <flavor> <workers-dir>" >&2
+    exit 64
+fi
+
+app_bundle="$1"
+daemon_binary="$2"
+control_template="$3"
+app_entitlements="$4"
+daemon_entitlements="$5"
+launch_plist="$6"
+output_deb="$7"
+package_id="$8"
+version="$9"
+architecture="${10}"
+# Empty for roothide, which installs into the jbroot it picked this boot, and
+# "/var/jb" for a rootless bootstrap, which has to be named in every path the
+# package ships — including the ones inside the launch daemon and the
+# maintainer scripts.
+install_prefix="${11}"
+flavor="${12}"
+# Where the worker executables were built; each is installed at
+# <prefix>/usr/libexec/apelin/<name> and signed with
+# Packaging/Workers/<name>.entitlements.
+workers_dir="${13}"
+workers=(apelin-environment apelin-build apelin-agent apelin-diagnostics apelin-log-reader)
+# SwiftPM resource bundles a worker reads at run time through Bundle.module.
+# Xcode's accessor for a command-line tool looks beside the executable
+# (Bundle.main.bundleURL) and names no build path, so each is installed next
+# to the workers. KWWKAI's model catalogue is the one apelin-agent needs; a
+# missing one is a fatalError on the first session.
+worker_resources=(kwwk_KWWKAI.bundle)
+# Back-deployed Swift runtime libraries a worker links by @rpath. Xcode embeds
+# them into an app bundle only, never beside a command-line tool, so the
+# toolchain's copy is installed next to the workers and signed like them. The
+# tool targets' rpaths are /usr/lib/swift first, then @executable_path: the
+# OS copy wins where the OS has one (libswiftCompatibilitySpan from iOS 26),
+# and iOS 16–18 load this one. Without it apelin-agent dies in dyld there.
+worker_runtime_libraries=(libswiftCompatibilitySpan.dylib)
+foreground_binary="$workers_dir/ApelinForeground.$flavor.dylib"
+[[ -f "$foreground_binary" ]] || { echo '错误：缺少对应 bootstrap 的后台模块' >&2; exit 66; }
+packaging_root="$(cd "$(dirname "$control_template")/.." && pwd -P)"
+# Sourced by the bootstrap's /etc/profile after it sets PATH anew: puts the
+# toolchain Apelin's terminal named in APELIN_TOOLCHAIN_BIN back in front.
+login_profile="$packaging_root/profile.d/wiki.qaq.apelin.sh"
+[[ -f "$login_profile" ]] || { echo "error: missing packaging input: $login_profile" >&2; exit 66; }
+/bin/sh -n "$login_profile" || { echo "error: $login_profile is not valid sh" >&2; exit 65; }
+
+# 小组件和分享扩展各自签名。两者都在沙盒内，只与主应用共用 App Group。
+widget_appex=ApelinWidgets.appex
+widget_bundle_identifier=wiki.qaq.apelin.widgets
+widget_entitlements="$packaging_root/ApelinWidgets.entitlements"
+share_appex=ApelinShare.appex
+share_bundle_identifier=wiki.qaq.apelin.share
+share_entitlements="$packaging_root/ApelinShare.entitlements"
+app_group=group.wiki.qaq.apelin
+
+[[ -d "$app_bundle" && -f "$app_bundle/Info.plist" ]] || { echo "error: $app_bundle is not a complete app bundle; expected a directory containing Info.plist" >&2; exit 66; }
+[[ -x "$daemon_binary" ]] || { echo "error: daemon binary is missing" >&2; exit 66; }
+for input in "$control_template" "$app_entitlements" "$daemon_entitlements" "$launch_plist" "$widget_entitlements" "$share_entitlements"; do
+    [[ -f "$input" ]] || { echo "error: missing packaging input: $input" >&2; exit 66; }
+done
+for resource in "${worker_resources[@]}"; do
+    [[ -f "$workers_dir/$resource/Info.plist" ]] || { echo "error: worker resource bundle is missing: $resource" >&2; exit 66; }
+done
+# What the composer's wand is told: shipped as data, so a rewrite can be
+# retuned without a build (`PromptRewriter.instructions`).
+[[ -f "$packaging_root/PromptOptimization.md" ]] || { echo "error: Packaging/PromptOptimization.md is missing" >&2; exit 66; }
+for worker in "${workers[@]}"; do
+    [[ -x "$workers_dir/$worker" ]] || { echo "error: worker binary is missing: $worker" >&2; exit 66; }
+    [[ -f "$packaging_root/Workers/$worker.entitlements" ]] || { echo "error: Packaging/Workers/$worker.entitlements is missing" >&2; exit 66; }
+done
+swift_toolchain_lib="$(dirname "$(xcrun --sdk iphoneos --find swiftc)")/../lib"
+runtime_library_source() {
+    local library="$1" candidates
+    shopt -s nullglob
+    candidates=("$swift_toolchain_lib"/swift-*/iphoneos/"$library")
+    shopt -u nullglob
+    [[ "${#candidates[@]}" -eq 1 ]] || {
+        echo "error: expected exactly one $library in the toolchain's back-deployment folders, found ${#candidates[@]}" >&2
+        exit 66
+    }
+    printf '%s\n' "${candidates[0]}"
+}
+runtime_library_sources=()
+for library in "${worker_runtime_libraries[@]}"; do
+    source_library="$(runtime_library_source "$library")"
+    [[ "$(otool -D "$source_library" | tail -n 1)" == "/usr/lib/swift/$library" ]] || {
+        echo "error: $source_library is not installed as /usr/lib/swift/$library" >&2
+        exit 65
+    }
+    runtime_library_sources+=("$source_library")
+done
+[[ "$output_deb" == *.deb ]] || { echo "error: output must end in .deb" >&2; exit 64; }
+[[ "$package_id" =~ ^[a-z0-9][a-z0-9+.-]+$ ]] || { echo "error: invalid package ID '$package_id'; use lowercase letters, digits, '+', '.' and '-'" >&2; exit 64; }
+[[ "$version" =~ ^[0-9A-Za-z.+:~_-]+$ ]] || { echo "error: invalid version '$version'" >&2; exit 64; }
+[[ "$install_prefix" =~ ^(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]] || { echo "error: invalid install prefix '$install_prefix'" >&2; exit 64; }
+case "$flavor:$architecture:$install_prefix" in
+rootless:iphoneos-arm64:/var/jb | roothide:iphoneos-arm64e:) ;;
+*) echo "error: flavor, architecture and install prefix name different bootstrap layouts" >&2; exit 64 ;;
+esac
+# Roothide's launchctl strips /rootfs off a launchd path to reach the system;
+# rootless's passes the path through. Empty when the plist uses none.
+case "$flavor" in
+roothide) rootfs=/rootfs ;;
+*) rootfs= ;;
+esac
+
+# Native binaries keep physical paths; libroot's vroot would rewrite one side
+# of the XPC boundary and not the other.
+app_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_bundle/Info.plist")"
+# 只接受已经审核并签名的两个扩展。
+shopt -s nullglob
+built_appexes=("$app_bundle/PlugIns"/*)
+shopt -u nullglob
+[[ "${#built_appexes[@]}" -eq 2 && -d "$app_bundle/PlugIns/$widget_appex" && -d "$app_bundle/PlugIns/$share_appex" ]] || {
+    echo "error: PlugIns must contain only $widget_appex and $share_appex" >&2
+    exit 65
+}
+extension_executable() {
+    local extension="$1" executable
+    executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$extension/Info.plist")" || return 65
+    [[ -n "$executable" && "$executable" != */* && -x "$extension/$executable" ]] || return 65
+    printf '%s\n' "$executable"
+}
+widget_executable="$(extension_executable "$app_bundle/PlugIns/$widget_appex")"
+share_executable="$(extension_executable "$app_bundle/PlugIns/$share_appex")"
+native_binaries=("$foreground_binary" "$daemon_binary" "$app_bundle/$app_executable" "$app_bundle/PlugIns/$widget_appex/$widget_executable" "$app_bundle/PlugIns/$share_appex/$share_executable")
+for worker in "${workers[@]}"; do
+    native_binaries+=("$workers_dir/$worker")
+done
+for native_binary in "${native_binaries[@]}"; do
+    if otool -L "$native_binary" | grep -q 'libvroot'; then
+        echo "error: $(basename "$native_binary") links libvroot; native binaries resolve physical paths themselves" >&2
+        exit 65
+    fi
+done
+
+bundle_identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_bundle/Info.plist")"
+[[ "$bundle_identifier" == wiki.qaq.apelin && -x "$app_bundle/$app_executable" ]] || {
+    echo "error: $app_bundle is not the Apelin app; expected bundle ID wiki.qaq.apelin and an executable $app_executable" >&2
+    exit 65
+}
+
+# The package version comes from Configuration/Version.xcconfig, which is also
+# what the app was built with — refuse to ship a .deb that disagrees.
+app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_bundle/Info.plist")"
+[[ "$app_version" == "$version" ]] || {
+    echo "error: app version '$app_version' does not match package version '$version'" >&2
+    exit 65
+}
+# 嵌入扩展必须采用主应用的版本和构建号。
+check_extension() {
+    local appex="$1" identifier="$2" point="$3" plist
+    plist="$app_bundle/PlugIns/$appex/Info.plist"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$identifier" \
+        && "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" == "$app_version" \
+        && "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app_bundle/Info.plist")" \
+        && "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$plist")" == "$point" ]] || {
+        echo "error: invalid identifier, version, or extension point in $appex" >&2
+        exit 65
+    }
+}
+check_extension "$widget_appex" "$widget_bundle_identifier" com.apple.widgetkit-extension
+check_extension "$share_appex" "$share_bundle_identifier" com.apple.share-services
+
+# Settings ▸ About ▸ Licenses reads this; the Collect Licenses build phase
+# writes it, and a bundle without it is a build that skipped the phase.
+[[ -f "$app_bundle/Licenses.json" ]] || {
+    echo "error: $app_bundle has no Licenses.json — the Collect Licenses build phase did not run" >&2
+    exit 65
+}
+
+# SwiftPM resource bundles the app reads through Bundle.module, which looks
+# for each beside the executable. Runestone's (vendored, Packages/Runestone)
+# holds its theme colours, its strings and its privacy manifest; without it
+# the text view's DefaultTheme force-unwraps a missing colour. Its queries
+# are compiled in, so the bundle holds no code and no query.
+runestone_bundle=Runestone_Runestone.bundle
+app_resources=("$runestone_bundle")
+for resource in "${app_resources[@]}"; do
+    [[ -f "$app_bundle/$resource/Info.plist" ]] || {
+        echo "error: $app_bundle lacks $resource — Xcode did not copy the package's resources" >&2
+        exit 65
+    }
+done
+for required in Assets.car PrivacyInfo.xcprivacy en.lproj/Localizable.strings; do
+    [[ -e "$app_bundle/$runestone_bundle/$required" ]] || {
+        echo "error: $runestone_bundle lacks $required" >&2
+        exit 65
+    }
+done
+
+# The app icon ships as three JPEGs; an Icon Composer `.icon` in a target
+# would add six lossless 1024² renders to Assets.car.
+[[ -z "$(/usr/bin/find "$app_bundle" -name '*.icon' -print -quit)" ]] || {
+    echo "error: an .icon is in the app bundle; the icon ships as AppIcon.appiconset only" >&2
+    exit 65
+}
+
+output_name="$(basename "$output_deb")"
+mkdir -p "$(dirname "$output_deb")"
+output_directory="$(cd "$(dirname "$output_deb")" && pwd -P)"
+output_deb="$output_directory/$output_name"
+staging="$(mktemp -d "${TMPDIR:-/tmp}/apelin-deb.XXXXXX")"
+temporary_deb="$output_directory/.$output_name.tmp.$$"
+# Scratch files live in their own per-run directory: macOS mktemp only
+# substitutes trailing Xs, so a file template with a suffix is a fixed path.
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/apelin-deb-scratch.XXXXXX")"
+trap 'rm -rf -- "${staging:?}" "${scratch:?}"; rm -f "$temporary_deb"' EXIT
+app_signed_entitlements="$scratch/app-entitlements.plist"
+daemon_signed_entitlements="$scratch/daemon-entitlements.plist"
+chmod 0755 "$staging"
+
+debian="$staging/DEBIAN"
+installed_root="$staging$install_prefix"
+installed_app="$installed_root/Applications/Apelin.app"
+installed_daemon="$installed_root/usr/libexec/apelind"
+installed_plist="$installed_root/Library/LaunchDaemons/wiki.qaq.apelind.plist"
+installed_workers="$installed_root/usr/libexec/apelin"
+installed_share="$installed_root/usr/share/apelin"
+installed_profile="$installed_root/etc/profile.d/wiki.qaq.apelin.sh"
+mkdir -p "$debian" "$(dirname "$installed_app")" "$(dirname "$installed_daemon")" "$(dirname "$installed_plist")" "$installed_workers" \
+    "$installed_share" "$(dirname "$installed_profile")"
+cp "$login_profile" "$installed_profile"
+# GPLv3 代码独立安装到注入目录，绝不复制进 App/daemon 的链接输入。
+foreground_dir="$installed_root/Library/MobileSubstrate/DynamicLibraries"
+foreground_source="$installed_share/ForegroundSource"
+mkdir -p "$foreground_dir" "$foreground_source"
+cp "$foreground_binary" "$foreground_dir/ApelinForeground.dylib"
+cp "$repository_root/Background/ApelinForeground.plist" "$foreground_dir/ApelinForeground.plist"
+for source_file in ApelinForeground.m ForegroundFocusServer.h ApelinForeground.plist build.sh README.md LICENSE; do
+    cp "$repository_root/Background/$source_file" "$foreground_source/$source_file"
+done
+chmod 0644 "$foreground_dir/ApelinForeground.plist" "$foreground_source/"*
+chmod 0755 "$foreground_dir/ApelinForeground.dylib"
+expected_foreground_arch=arm64
+[[ "$flavor" != roothide ]] || expected_foreground_arch=arm64e
+[[ "$(lipo -archs "$foreground_dir/ApelinForeground.dylib")" == "$expected_foreground_arch" ]] || {
+    echo '错误：后台模块架构与 bootstrap 不匹配' >&2; exit 65;
+}
+chmod 0644 "$installed_profile"
+/usr/bin/ditto "$app_bundle" "$installed_app"
+# 许可仅作为数据展示，不将 GPL 源码链接到主应用。
+cp "$repository_root/Background/LICENSE" "$installed_app/ApelinForeground-LICENSE.txt"
+/usr/bin/ditto "$daemon_binary" "$installed_daemon"
+sed -e "s|@PREFIX@|$install_prefix|g" -e "s|@ROOTFS@|$rootfs|g" "$launch_plist" >"$installed_plist"
+# The daemon recovers its install root by stripping this suffix off its own
+# executable path, so the plist has to launch it by the path it is installed
+# at — a mismatch and every bootstrap path it derives is wrong.
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$installed_plist")" == "$install_prefix/usr/libexec/apelind" ]] || {
+    echo "error: the launch daemon does not point at the installed apelind" >&2
+    exit 65
+}
+rm -rf -- "${installed_app:?}/_CodeSignature"
+rm -f "$installed_app/embedded.mobileprovision"
+chmod 0755 "$installed_daemon"
+# The session host spawns these only if they are root-owned and writable by
+# root alone; dpkg-deb --root-owner-group makes them root's.
+for worker in "${workers[@]}"; do
+    /usr/bin/ditto "$workers_dir/$worker" "$installed_workers/$worker"
+    chmod 0755 "$installed_workers/$worker"
+done
+for resource in "${worker_resources[@]}"; do
+    /usr/bin/ditto "$workers_dir/$resource" "$installed_workers/$resource"
+    chmod -R u=rwX,go=rX "$installed_workers/$resource"
+done
+# The rewrite's instructions, beside the workers' data rather than inside a
+# binary: a reader's copy in their data folder is read instead when it is there.
+/usr/bin/ditto "$packaging_root/PromptOptimization.md" "$installed_share/PromptOptimization.md"
+chmod 0644 "$installed_share/PromptOptimization.md"
+for source_library in "${runtime_library_sources[@]}"; do
+    library="${source_library##*/}"
+    /usr/bin/ditto "$source_library" "$installed_workers/$library"
+    chmod 0755 "$installed_workers/$library"
+done
+chmod 0644 "$installed_plist"
+
+strip_and_check_private_paths() {
+    local binary="$1"
+    local private_path
+    /usr/bin/strip -xS "$binary"
+    # Debug diagnostics may retain source paths; only shipped builds forbid them.
+    if [[ "${CONFIGURATION:-Release}" == Debug ]]; then
+        return
+    fi
+    for private_path in "$repository_root" "${GITHUB_WORKSPACE:-}" "${RUNNER_TEMP:-}"; do
+        [[ -z "$private_path" || "$private_path" == / ]] && continue
+        if LC_ALL=C grep -aF "$private_path" "$binary" >/dev/null; then
+            echo "error: $(basename "$binary") embeds a private build path" >&2
+            exit 65
+        fi
+    done
+}
+
+# Android 工具专用兼容库；随现有嵌入库循环剥离、校验并签名。
+android_shim_source="${repository_root:?}/Shared/AndroidRuntimeShim/wx_jit.c"
+[[ -f "$android_shim_source" ]] || { echo "error: Android runtime shim source is missing" >&2; exit 65; }
+mkdir -p "${installed_app:?}/Frameworks"
+android_shim_min_ios="$(awk -F= '/^[[:space:]]*IPHONEOS_DEPLOYMENT_TARGET[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); print $2; exit}' "${repository_root:?}/Configuration/Base.xcconfig")"
+: "${android_shim_min_ios:?Android shim deployment target is missing}"
+xcrun --sdk iphoneos clang -arch arm64 "-miphoneos-version-min=$android_shim_min_ios" \
+    -Wall -Wextra -Werror -O2 "-ffile-prefix-map=${repository_root:?}=." \
+    -install_name "@rpath/libwx_jit.dylib" -dynamiclib "$android_shim_source" \
+    -o "${installed_app:?}/Frameworks/libwx_jit.dylib"
+
+# Every embedded library, inside out, before the app that loads it. The Swift
+# compatibility dylibs the toolchain copies in keep Apple's own signature,
+# which a jailbroken iOS refuses outside the system ("code signature
+# invalid"), and only on the older device that actually loads them.
+shopt -s nullglob
+embedded=("$installed_app/Frameworks"/*.dylib "$installed_app/Frameworks"/*.framework)
+shopt -u nullglob
+for library in ${embedded[@]+"${embedded[@]}"}; do
+    if [[ -d "$library" ]]; then
+        rm -rf -- "${library:?}/_CodeSignature"
+        library_binary="$library/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$library/Info.plist")"
+    else
+        library_binary="$library"
+    fi
+    strip_and_check_private_paths "$library_binary"
+    ldid -S -Cadhoc "$library_binary"
+done
+
+strip_and_check_private_paths "$foreground_dir/ApelinForeground.dylib"
+ldid -S -Cadhoc "$foreground_dir/ApelinForeground.dylib"
+strip_and_check_private_paths "$installed_app/$app_executable"
+strip_and_check_private_paths "$installed_daemon"
+
+ldid -S"$app_entitlements" -Cadhoc "$installed_app/$app_executable"
+ldid -S"$daemon_entitlements" -Cadhoc "$installed_daemon"
+for worker in "${workers[@]}"; do
+    strip_and_check_private_paths "$installed_workers/$worker"
+    ldid -S"$packaging_root/Workers/$worker.entitlements" -Cadhoc "$installed_workers/$worker"
+done
+# Apple's signature on the toolchain's copy is refused outside the system,
+# like the app's embedded Swift libraries above.
+for library in "${worker_runtime_libraries[@]}"; do
+    ldid -S -Cadhoc "$installed_workers/$library"
+done
+
+# The widget extension is its own Mach-O with its own signature: Xcode's is as
+# useless as the app's, and the system refuses to load an appex whose
+# signature does not verify.
+installed_widget="$installed_app/PlugIns/$widget_appex"
+rm -rf -- "${installed_widget:?}/_CodeSignature"
+rm -f "$installed_widget/embedded.mobileprovision"
+strip_and_check_private_paths "$installed_widget/$widget_executable"
+ldid -S"$widget_entitlements" -Cadhoc "$installed_widget/$widget_executable"
+installed_share="$installed_app/PlugIns/$share_appex"
+rm -rf -- "${installed_share:?}/_CodeSignature"
+rm -f "${installed_share:?}/embedded.mobileprovision"
+strip_and_check_private_paths "$installed_share/$share_executable"
+ldid -S"$share_entitlements" -Cadhoc "$installed_share/$share_executable"
+
+# Every strong @rpath dependency of every shipped Mach-O resolves to a file in
+# the package or to a library the OS has on the floor; dyld would otherwise
+# kill the process before main, and only on the older device.
+python3 -I -B "$repository_root/Scripts/check-rpath-dependencies.py" "$staging" "$install_prefix"
+
+require_true() {
+    local plist="$1"
+    local key="$2"
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null || true)" == true ]] || {
+        echo "error: signed executable is missing entitlement: $key" >&2
+        exit 65
+    }
+}
+
+require_absent() {
+    local plist="$1"
+    local key="$2"
+    local label="$3"
+    [[ -z "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null || true)" ]] || {
+        echo "error: $label must not carry $key" >&2
+        exit 65
+    }
+}
+
+# Exactly the one App Group the app and the widget extension share.
+require_app_group() {
+    local plist="$1"
+    local label="$2"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' "$plist" 2>/dev/null | sed -n 's/^ *\(group\.[^ ]*\)$/\1/p')" == "$app_group" ]] || {
+        echo "error: $label must carry exactly the App Group $app_group" >&2
+        exit 65
+    }
+}
+
+# 云文件存储类别必须从最终签名回读，不能只在输入 plist 中出现。
+icloud_storage_entitlements=(
+    com.apple.private.security.storage.CloudDocsDB
+    com.apple.private.security.storage.CloudKit
+    com.apple.private.security.storage.MobileDocuments
+    com.apple.private.security.storage.ciconia
+    com.apple.private.security.storage.iCloudDrive
+)
+
+# The app reaches the daemon (the client marker the daemon authenticates
+# against, plus the mach-lookup exception for the service name), reads other
+# apps' bundles and containers beside `no-sandbox`, and carries the GPU list
+# every ad-hoc signed app needs before system frameworks draw. 桌宠子角色与主应用
+# 共用此 Mach-O，只允许通过认证的固定参数创建；这不赋予任意执行能力。
+ldid -e "$installed_app/$app_executable" >"$app_signed_entitlements"
+python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" app "$app_signed_entitlements"
+for key in wiki.qaq.apelin.client \
+    platform-application \
+    com.apple.private.security.no-sandbox \
+    com.apple.private.security.storage.AppBundles \
+    com.apple.private.security.storage.AppDataContainers \
+    "${icloud_storage_entitlements[@]}"; do
+    require_true "$app_signed_entitlements" "$key"
+done
+[[ -n "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.iokit-user-client-class:0' "$app_signed_entitlements" 2>/dev/null || true)" ]] || {
+    echo "error: app is missing the GPU iokit-user-client-class list" >&2
+    exit 65
+}
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.exception.mach-lookup.global-name:0' "$app_signed_entitlements")" == wiki.qaq.apelin.service ]] || {
+    echo "error: app is missing the daemon mach lookup entitlement" >&2
+    exit 65
+}
+# The app asks for notifications under its own bundle id, and says it posts
+# local ones; the daemon posts as the app under the same id. Either half
+# missing leaves authorization false with no error anywhere but the device log.
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.private.usernotifications.bundle-identifiers:0' "$app_signed_entitlements" 2>/dev/null || true)" == "$bundle_identifier" ]] || {
+    echo "error: app is missing the usernotifications bundle-identifiers entitlement for $bundle_identifier" >&2
+    exit 65
+}
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :SBAppUsesLocalNotifications' "$installed_app/Info.plist" 2>/dev/null || true)" == true ]] || {
+    echo "error: app Info.plist is missing SBAppUsesLocalNotifications" >&2
+    exit 65
+}
+# The app opens its own data policy at launch (NetworkAccess.swift); without
+# both values CoreTelephony refuses, and the app stays offline wherever the
+# system holds that policy denied.
+for value in spi data-allowed-write; do
+    /usr/libexec/PlistBuddy -c 'Print :com.apple.CommCenter.fine-grained' "$app_signed_entitlements" 2>/dev/null \
+        | grep -Eq "^[[:space:]]*$value\$" || {
+        echo "error: app is missing com.apple.CommCenter.fine-grained $value" >&2
+        exit 65
+    }
+done
+for key in com.apple.private.security.no-container \
+    wiki.qaq.irisin.client \
+    com.apple.private.skip-library-validation; do
+    require_absent "$app_signed_entitlements" "$key" "the app"
+done
+require_app_group "$app_signed_entitlements" "the app"
+
+# The widget extension stays a standard sandboxed extension: the App Group and
+# nothing that widens it. apelind authenticates peers by their binary, so an
+# extension with the client key or the service's Mach name would be an
+# entrance nobody designed — what was signed is checked, not what was asked.
+for extension in "$installed_widget/$widget_executable" "$installed_share/$share_executable"; do
+    signed_entitlements="$scratch/$(basename "$extension")-entitlements.plist"
+    ldid -e "$extension" >"$signed_entitlements"
+    python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" helper "$signed_entitlements"
+    require_app_group "$signed_entitlements" "$extension"
+    for key in "${icloud_storage_entitlements[@]}"; do
+        require_absent "$signed_entitlements" "$key" "$extension"
+    done
+    for key in wiki.qaq.apelin.client \
+        wiki.qaq.irisin.client \
+        platform-application \
+        com.apple.private.security.no-sandbox \
+        com.apple.private.security.no-container \
+        com.apple.private.security.container-required \
+        com.apple.private.security.storage.AppBundles \
+        com.apple.private.security.storage.AppDataContainers \
+        com.apple.private.skip-library-validation \
+        com.apple.security.exception.mach-lookup.global-name \
+        com.apple.security.iokit-user-client-class; do
+        require_absent "$signed_entitlements" "$key" "$extension"
+    done
+done
+
+# daemon：平台权限、no-sandbox、两项存储权限和 irisind client；不带主应用 client 标记。
+ldid -e "$installed_daemon" >"$daemon_signed_entitlements"
+python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" helper "$daemon_signed_entitlements"
+for key in platform-application \
+    com.apple.private.security.no-sandbox \
+    wiki.qaq.irisin.client \
+    com.apple.private.security.storage.AppBundles \
+    com.apple.private.security.storage.AppDataContainers \
+    "${icloud_storage_entitlements[@]}"; do
+    require_true "$daemon_signed_entitlements" "$key"
+done
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.private.usernotifications.bundle-identifiers:0' "$daemon_signed_entitlements" 2>/dev/null || true)" == "$bundle_identifier" ]] || {
+    echo "error: apelind is missing the usernotifications bundle-identifiers entitlement for $bundle_identifier" >&2
+    exit 65
+}
+require_absent "$daemon_signed_entitlements" wiki.qaq.apelin.client apelind
+require_absent "$daemon_signed_entitlements" com.apple.security.iokit-user-client-class apelind
+
+# The workers: platform and unsandboxed, and never a way into the public
+# service — no client marker, no lookup of its Mach name. They reach the
+# session host only through the socketpair it spawned them with.
+for worker in "${workers[@]}"; do
+    worker_signed_entitlements="$scratch/$worker-entitlements.plist"
+    ldid -e "$installed_workers/$worker" >"$worker_signed_entitlements"
+    if [[ "$worker" == apelin-diagnostics ]]; then
+        python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" diagnostics "$worker_signed_entitlements"
+    else
+        python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" helper "$worker_signed_entitlements"
+    fi
+    for key in platform-application com.apple.private.security.no-sandbox; do
+        require_true "$worker_signed_entitlements" "$key"
+    done
+    if [[ "$worker" == apelin-agent ]]; then
+        for key in "${icloud_storage_entitlements[@]}"; do
+            require_true "$worker_signed_entitlements" "$key"
+        done
+    fi
+    require_absent "$worker_signed_entitlements" wiki.qaq.apelin.client "$worker"
+    require_absent "$worker_signed_entitlements" wiki.qaq.irisin.client "$worker"
+    require_absent "$worker_signed_entitlements" com.apple.private.usernotifications.bundle-identifiers "$worker"
+    require_absent "$worker_signed_entitlements" com.apple.security.exception.mach-lookup.global-name "$worker"
+done
+
+installed_size="$(du -sk "$installed_root/Applications" "$installed_root/usr" "$installed_root/Library" | awk '{total += $1} END {print total}')"
+sed \
+    -e "s/@VERSION@/$version/g" \
+    -e "s/@ARCHITECTURE@/$architecture/g" \
+    -e "s/@INSTALLED_SIZE@/$installed_size/g" \
+    -e "s/@FLAVOR@/$flavor/g" \
+    "$control_template" >"$debian/control"
+[[ "$(sed -n 's/^Package: //p' "$debian/control")" == "$package_id" ]] || {
+    echo "error: the control template names a package other than $package_id" >&2
+    exit 65
+}
+
+# What dpkg will run is the substituted copy, so that is the one checked: it
+# has to parse, and no packager placeholder may be left in anything shipped.
+for script in postinst prerm postrm; do
+    sed -e "s|@PREFIX@|$install_prefix|g" "$packaging_root/DEBIAN/$script" >"$debian/$script"
+    sh -n "$debian/$script"
+done
+chmod 0644 "$debian/control"
+chmod 0755 "$debian/postinst" "$debian/prerm" "$debian/postrm"
+if grep -nE '@[A-Z_]+@' "$debian/control" "$debian/postinst" "$debian/prerm" "$debian/postrm" "$installed_plist"; then
+    echo "error: an unsubstituted placeholder is left in the package (above)" >&2
+    exit 65
+fi
+
+# 保持控制信息和数据归档均使用 XZ，兼容只读取 gzip、xz 的客户端。
+dpkg-deb --root-owner-group -Zxz -b "$staging" "$temporary_deb"
+[[ "$(dpkg-deb -f "$temporary_deb" Package)" == "$package_id" ]]
+[[ "$(dpkg-deb -f "$temporary_deb" Version)" == "$version" ]]
+[[ "$(dpkg-deb -f "$temporary_deb" Architecture)" == "$architecture" ]]
+# The IDE recommends the four development extensions, so they come by
+# default and removing one is not an error; it never depends on one, and
+# never depends on, recommends or suggests an agent tool extension (some
+# are GPL, and the user installs them on purpose).
+[[ "$(dpkg-deb -f "$temporary_deb" Recommends)" == "wiki.qaq.apelin.dev.app, wiki.qaq.apelin.dev.tweak, wiki.qaq.apelin.dev.cli, wiki.qaq.apelin.dev.preferences" ]] || {
+    echo "error: Recommends must name exactly the four development extensions" >&2
+    exit 65
+}
+if dpkg-deb -f "$temporary_deb" Depends Pre-Depends | grep -qE 'wiki\.qaq\.apelin\.(dev|agent-tools)\.'; then
+    echo "error: the IDE must not depend on an extension; list development extensions under Recommends and leave agent tools out" >&2
+    exit 65
+fi
+if dpkg-deb -f "$temporary_deb" Recommends Suggests | grep -qF 'wiki.qaq.apelin.agent-tools.'; then
+    echo "error: the IDE recommends or suggests an agent tool extension" >&2
+    exit 65
+fi
+contents="$(dpkg-deb --contents "$temporary_deb")"
+grep -F ".$install_prefix/Applications/Apelin.app/$app_executable" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Applications/Apelin.app/Licenses.json" <<<"$contents" >/dev/null
+for component in Library/MobileSubstrate/DynamicLibraries/ApelinForeground.dylib \
+    Library/MobileSubstrate/DynamicLibraries/ApelinForeground.plist \
+    Applications/Apelin.app/ApelinForeground-LICENSE.txt \
+    usr/share/apelin/ForegroundSource/ApelinForeground.m \
+    usr/share/apelin/ForegroundSource/ForegroundFocusServer.h \
+    usr/share/apelin/ForegroundSource/build.sh usr/share/apelin/ForegroundSource/LICENSE; do
+    grep -F ".$install_prefix/$component" <<<"$contents" >/dev/null
+done
+grep -F ".$install_prefix/Applications/Apelin.app/PlugIns/$widget_appex/$widget_executable" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Applications/Apelin.app/PlugIns/$share_appex/$share_executable" <<<"$contents" >/dev/null
+for resource in "${app_resources[@]}"; do
+    grep -F ".$install_prefix/Applications/Apelin.app/$resource/Info.plist" <<<"$contents" >/dev/null
+done
+grep -F ".$install_prefix/usr/libexec/apelind" <<<"$contents" >/dev/null
+for worker in "${workers[@]}"; do
+    grep -F ".$install_prefix/usr/libexec/apelin/$worker" <<<"$contents" >/dev/null
+done
+for resource in "${worker_resources[@]}"; do
+    grep -F ".$install_prefix/usr/libexec/apelin/$resource/Info.plist" <<<"$contents" >/dev/null
+done
+for library in "${worker_runtime_libraries[@]}"; do
+    grep -F ".$install_prefix/usr/libexec/apelin/$library" <<<"$contents" >/dev/null
+done
+grep -F ".$install_prefix/Library/LaunchDaemons/wiki.qaq.apelind.plist" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/etc/profile.d/wiki.qaq.apelin.sh" <<<"$contents" >/dev/null
+
+mv -f "$temporary_deb" "$output_deb"
+echo "Packaged Apelin ($flavor): $output_deb"
+shasum -a 256 "$output_deb"

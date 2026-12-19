@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "wiki.qaq.apelin.dev.app",
+  "version": "0.1.1",
+  "kind": "app",
+  "displayName": "App Development",
+  "summary": "Build UIKit apps in Objective-C or Swift and install them in /Applications. Swift requires the Swift toolchain component.",
+  "apelinCompatibility": {
+    "minimumAppVersion": "0.1.0",
+    "projectSchemaVersions": [1],
+    "manifestSchemaVersion": 1
+  },
+  "requirements": {
+    "toolchainComponents": ["c-family"],
+    "languages": ["objc", "swift"],
+    "sdkFrameworks": ["Foundation", "UIKit"],
+    "bootstraps": ["rootless", "roothide"],
+    "architectures": {
+      "rootless": ["arm64", "arm64e"],
+      "roothide": ["arm64e"]
+    },
+    "runtimeDependencies": {
+      "rootless": ["uikittools"],
+      "roothide": ["uikittools"]
+    }
+  },
+  "templates": [
+    {
+      "id": "uikit-objc",
+      "directory": "templates/uikit-objc",
+      "displayName": "UIKit App (Objective-C)",
+      "summary": "单屏 UIKit Objective-C 应用，含场景状态清理与适用于 WKWebView 的权限模板。",
+      "language": "objc",
+      "toolchainComponents": ["c-family"],
+      "project": "apelin-project.json",
+      "parameters": [
+        { "name": "productName", "type": "identifier", "label": "Product Name", "help": "The executable and bundle name.", "required": true, "default": "ApelinApp" },
+        { "name": "displayName", "type": "string", "label": "Display Name", "default": "Apelin App", "maxLength": 64 },
+        { "name": "summary", "type": "string", "label": "Description", "default": "Built on this device with Apelin.", "maxLength": 200 },
+        { "name": "author", "type": "string", "label": "Author", "default": "Apelin User", "maxLength": 64 }
+      ],
+      "files": [
+        { "path": "apelin-project.json", "format": "json" },
+        { "path": "Sources/main.m", "format": "objc" },
+        { "path": "Sources/AppDelegate.h", "format": "objc" },
+        { "path": "Sources/AppDelegate.m", "format": "objc" },
+        { "path": "Sources/SceneDelegate.h", "format": "objc" },
+        { "path": "Sources/SceneDelegate.m", "format": "objc" },
+        { "path": "Sources/RootViewController.h", "format": "objc" },
+        { "path": "Sources/RootViewController.m", "format": "objc" },
+        { "path": "Resources/Info.plist", "format": "plist-xml" },
+        { "path": "Packaging/App.entitlements", "format": "plist-xml" }
+      ],
+      "digest": "sha256:89443c3ae5559bf774e3a8787c98e089afe92d3b0256dc086b78435b228faa69"
+    },
+    {
+      "id": "uikit-swift",
+      "directory": "templates/uikit-swift",
+      "displayName": "UIKit App (Swift)",
+      "summary": "单屏 UIKit Swift 应用；需要已安装并验证的 Swift 工具链组件。",
+      "language": "swift",
+      "toolchainComponents": ["c-family", "swift"],
+      "project": "apelin-project.json",
+      "parameters": [
+        { "name": "productName", "type": "identifier", "label": "Product Name", "help": "The executable and bundle name.", "required": true, "default": "ApelinApp" },
+        { "name": "displayName", "type": "string", "label": "Display Name", "default": "Apelin App", "maxLength": 64 },
+        { "name": "summary", "type": "string", "label": "Description", "default": "Built on this device with Apelin.", "maxLength": 200 },
+        { "name": "author", "type": "string", "label": "Author", "default": "Apelin User", "maxLength": 64 }
+      ],
+      "files": [
+        { "path": "apelin-project.json", "format": "json" },
+        { "path": "Sources/main.swift", "format": "swift" },
+        { "path": "Sources/AppDelegate.swift", "format": "swift" },
+        { "path": "Sources/RootViewController.swift", "format": "swift" },
+        { "path": "Resources/Info.plist", "format": "plist-xml" },
+        { "path": "Packaging/App.entitlements", "format": "plist-xml" }
+      ],
+      "digest": "sha256:4c7fba1b0827cb0103a412be17a644a39ea7b36e8093f15e6b25cb9513ba12c7"
+    }
+  ],
+  "provenance": [
+    {
+      "scope": "template:uikit-swift",
+      "origin": "imported",
+      "repository": "https://github.com/owngoal-dev/platformize-app-ios",
+      "commit": "0aac1f88779f86e4288cd99fd6e330ce4df56d3f",
+      "paths": ["template/App/main.swift", "template/App/SceneRestorationReset.swift", "template/App/RootViewController.swift", "template/Packaging/APP.entitlements", "template/Packaging/DEBIAN/control", "template/APP.xcodeproj/project.pbxproj"],
+      "adaptations": [
+        "保留：在 UIApplicationMain 前清除本 bundle 的 .savedState、首屏布局、GPU IOKit 用户客户端清单及 platform-application；模板不授 no-sandbox，避免 WKWebView 内容进程启动失败。注册仍依赖 bundled icli。",
+        "Changed: SceneRestorationReset is folded into main.swift; the Info.plist keys the Xcode project generated (INFOPLIST_KEY_*) are written out in Resources/Info.plist; the scene delegate gets a fixed Objective-C name because there is no Xcode module prefix.",
+        "Added: package.icon, this extension's icon on Apelin's Pages, written as the control's Icon so a package manager shows it beside the package; it is not the app's own icon.",
+        "Dropped: the daemon, the XPC client and its entitlements, the App Group, the storage entitlements, ExecutableWatch, QuietExit, the string catalogue and the Xcode project (apelin-build has no Xcode)."
+      ]
+    },
+    {
+      "scope": "template:uikit-objc",
+      "origin": "imported",
+      "repository": "https://github.com/owngoal-dev/platformize-app-ios",
+      "commit": "0aac1f88779f86e4288cd99fd6e330ce4df56d3f",
+      "paths": ["template/App/main.swift", "template/App/SceneRestorationReset.swift", "template/App/RootViewController.swift", "template/Packaging/APP.entitlements", "template/Packaging/DEBIAN/control"],
+      "adaptations": [
+        "Objective-C 模板与 Swift 示例等价：main.m 在 UIApplicationMain 前清除保存状态，并显示版本信息；同样不默认授予 no-sandbox，以免 WKWebView 内容进程无法启动。"
+      ]
+    }
+  ],
+  "licenses": [
+    { "path": "LICENSE", "spdx": "MIT", "covers": ["template:uikit-objc", "template:uikit-swift", "manifest"] }
+  ]
+}

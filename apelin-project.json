@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "projectID": "32c5f127-0c83-47f1-9ac3-8fd9b318e4b2",
+  "kind": "workspace",
+  "buildSystem": "external",
+  "displayName": "test",
+  "autoName": false,
+  "external": {
+    "script": "Extensions/AgentTools/ReverseAnalysis/Scripts/build_package.py",
+    "interpreter": "python3",
+    "arguments": []
+  }
+}

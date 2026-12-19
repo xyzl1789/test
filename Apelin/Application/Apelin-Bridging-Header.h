@@ -1,0 +1,10 @@
+// 应用共用桥接头：保留既有桌宠声明，插件只接入固定上游的异常保护。
+#import "../PetHUD/LPPetHUD.h"
+#import "../PetHUD/LPSettings.h"
+#import "../PetHUD/LPControl.h"
+#import "../PetHUD/LPPetPackStore.h"
+#import "../PetHUD/LPOfficialPetPackStore.h"
+#import "../Service/PetStoreClient.h"
+#import "PetHUDProcessExecutor.h"
+#import "../Plugins/Native/PluginNativeExceptionGuard.h"
+#import "../Interface/Plugins/APPluginTableFooter.h"

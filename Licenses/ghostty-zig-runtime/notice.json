@@ -1,0 +1,6 @@
+{
+  "name": "Zig runtime (in libghostty)",
+  "url": "https://codeberg.org/ziglang/zig",
+  "version": "0.17.1",
+  "note": "编入 libghostty-spm 2.2.2026120701 的预编译静态库 libghostty.a（Ghostty e92100b9874c，GhosttyKit.xcframework upstream.e92100b9874c）；该静态库未附独立许可文件。许可来源：https://codeberg.org/ziglang/zig/raw/tag/0.17.1/LICENSE。此项覆盖 Zig 编入 libghostty 的 compiler_rt 及标准库代码。"
+}
