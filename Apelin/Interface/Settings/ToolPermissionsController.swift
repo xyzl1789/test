@@ -177,25 +177,43 @@ final class ToolPermissionsController: TableController {
     }
 
     private func askScopes(for row: Row) {
-        presentTextInput(
+        // 这一页的文案是写好的中文，不是 12 语言 catalog 的 key：用 UIKit 的
+        // alert，`String` 参数不会被 Xcode 抽取成可本地化 key。
+        let alert = UIAlertController(
             title: "总是允许的范围",
             message: "填写项目相对的路径前缀，多个用逗号分隔；留空表示整个项目。作用域之外的调用仍会逐次询问。",
-            placeholder: "例如 Sources, Packages",
-            doneTitle: "保存",
-        ) { [weak self] text in
+            preferredStyle: .alert,
+        )
+        alert.addTextField { field in
+            field.placeholder = "例如 Sources, Packages"
+            field.clearButtonMode = .whileEditing
+            field.accessibilityLabel = "路径作用域"
+        }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
+            let text = alert?.textFields?.first?.text ?? ""
             let scopes = Self.parseScopes(text)
             let dropped = text.split(whereSeparator: { ",，、 \n\t".contains($0) })
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty && ToolPolicyScopeRule.components(String($0)) == nil }
             save(policy: "allow", scopes: scopes, for: row.tool)
             if !dropped.isEmpty {
-                presentNotice(
-                    title: "部分作用域已忽略",
-                    message: "这些前缀不是项目内的相对路径，已忽略：" + dropped.joined(separator: "、"),
-                )
+                presentScopeNotice(dropped)
             }
-        }
+        })
+        present(alert, animated: true)
+    }
+
+    /// 输入里不合法的前缀经 `String` 参数提示，同样不进 catalog。
+    private func presentScopeNotice(_ dropped: [String]) {
+        let alert = UIAlertController(
+            title: "部分作用域已忽略",
+            message: "这些前缀不是项目内的相对路径，已忽略：" + dropped.joined(separator: "、"),
+            preferredStyle: .alert,
+        )
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
     }
 
     private static func parseScopes(_ text: String) -> [String] {
