@@ -33,6 +33,22 @@ public struct WorkspaceRollbackFileState: Codable, Sendable, Equatable {
     }
 
     public static let missing = Self(kind: .missing)
+    public static let maximumFileBytes: Int64 = 512 * 1024
+
+    public var isSupported: Bool {
+        switch kind {
+        case .missing:
+            return digest == nil && size == nil && mode == nil
+        case .regular:
+            guard let digest, digest.utf8.count == 64,
+                  digest.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 102).contains($0) }),
+                  let size, size >= 0, size <= Self.maximumFileBytes,
+                  let mode, mode <= 0o777 else { return false }
+            return true
+        case .symbolicLink, .directory, .special:
+            return false
+        }
+    }
 }
 
 /// The source of a journaled change. Shell and external changes are retained
@@ -198,12 +214,29 @@ public enum WorkspaceRollbackPlanner {
             return WorkspaceRollbackPreview(unsupportedReasons: unsupported)
         }
 
+        var seen = Set<String>()
         for entry in snapshot.entries.sorted(by: { $0.path < $1.path }) {
+            // 解码和可变属性都能绕过初始化器，恢复前必须重新验证。
+            guard WorkspaceRollbackJournalEntry.isSafeRelativePath(entry.path), seen.insert(entry.path).inserted else {
+                unsupported.append("快照含不安全或重复路径：\(entry.path)")
+                continue
+            }
+            guard entry.before.isSupported, entry.after.isSupported else {
+                unsupported.append("\(entry.path) 的文件种类、哈希或大小不受支持")
+                continue
+            }
             guard entry.source == .controlledFileTool, entry.unsupportedReason == nil else {
                 unsupported.append(entry.unsupportedReason ?? "\(entry.path) 不是受控文件工具写入")
                 continue
             }
-            let actual = current[entry.path] ?? .missing
+            guard let actual = current[entry.path] else {
+                unsupported.append("\(entry.path) 尚未完成当前文件检查")
+                continue
+            }
+            guard actual.isSupported else {
+                unsupported.append("\(entry.path) 的当前文件不受支持")
+                continue
+            }
             guard actual == entry.after else {
                 conflicts.append(WorkspaceRollbackConflict(path: entry.path, expected: entry.after, actual: actual))
                 continue

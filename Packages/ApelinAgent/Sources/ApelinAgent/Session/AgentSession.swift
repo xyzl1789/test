@@ -344,6 +344,10 @@ public actor AgentSession {
             gate: gate,
             memory: memory,
             todos: todos,
+            workspaceRollback: WorkspaceRollbackStore(
+                storageRoot: configuration.dataRoot.url,
+                projectID: configuration.project.id,
+            ),
             skills: configuration.dataRoot.skills,
             readOnlyRoots: ReadOnlyRoots(installRoot: configuration.installRoot, dataRoot: configuration.dataRoot),
             record: { _ = try await log.append($0) },
@@ -1322,9 +1326,11 @@ public actor AgentSession {
             }
             let repository = !steering && needsProjectContext
                 ? await runner.repositoryStatus(within: Self.repositoryStatusWait) : nil
-            if !steering, !configuration.project.isTemporary,
-               await runner.saveCheckpoint(messageID: item.id, within: Self.checkpointWait) {
-                await record(.checkpointSaved(id: item.id))
+            if !steering, !configuration.project.isTemporary {
+                try await runner.beginWorkspaceMessage(item.id)
+                if await runner.saveCheckpoint(messageID: item.id, within: Self.checkpointWait) {
+                    await record(.checkpointSaved(id: item.id))
+                }
             }
             var resolvedChoice: ResolvedProvider?
             var resolvedVision: ResolvedProvider?

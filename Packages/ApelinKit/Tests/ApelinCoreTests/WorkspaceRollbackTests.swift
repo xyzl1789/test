@@ -4,8 +4,8 @@ import Testing
 
 @Suite("Workspace rollback planner")
 struct WorkspaceRollbackTests {
-    private let before = WorkspaceRollbackFileState(kind: .regular, digest: "before", size: 3, mode: 0o644)
-    private let after = WorkspaceRollbackFileState(kind: .regular, digest: "after", size: 3, mode: 0o644)
+    private let before = WorkspaceRollbackFileState(kind: .regular, digest: String(repeating: "a", count: 64), size: 3, mode: 0o644)
+    private let after = WorkspaceRollbackFileState(kind: .regular, digest: String(repeating: "b", count: 64), size: 3, mode: 0o644)
 
     private func entry(
         path: String = "Sources/Tweak.m",
@@ -54,7 +54,7 @@ struct WorkspaceRollbackTests {
         )
         let preview = WorkspaceRollbackPlanner.preview(
             snapshot: snapshot,
-            current: ["Sources/Tweak.m": WorkspaceRollbackFileState(kind: .regular, digest: "someone-else", size: 12)],
+            current: ["Sources/Tweak.m": WorkspaceRollbackFileState(kind: .regular, digest: String(repeating: "c", count: 64), size: 12, mode: 0o644)],
         )
         #expect(preview.changes.isEmpty)
         #expect(preview.conflicts.count == 1)
@@ -66,15 +66,15 @@ struct WorkspaceRollbackTests {
         let created = try entry(
             path: "new.txt",
             before: .missing,
-            after: WorkspaceRollbackFileState(kind: .regular, digest: "new", size: 3),
+            after: after,
         )
         let deleted = try entry(
             path: "gone.txt",
-            before: WorkspaceRollbackFileState(kind: .regular, digest: "old", size: 3),
+            before: before,
             after: .missing,
         )
         let snapshot = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: UUID(), entries: [created, deleted])
-        let preview = WorkspaceRollbackPlanner.preview(snapshot: snapshot, current: ["new.txt": created.after])
+        let preview = WorkspaceRollbackPlanner.preview(snapshot: snapshot, current: ["new.txt": created.after, "gone.txt": .missing])
         #expect(preview.changes.map(\.operation) == [.create, .delete])
         #expect(preview.changes.map(\.path) == ["gone.txt", "new.txt"])
     }
