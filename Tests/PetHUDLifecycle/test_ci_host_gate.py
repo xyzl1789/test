@@ -99,13 +99,29 @@ class CIHostGateTests(unittest.TestCase):
         self.assertIn("::error title=宿主回归失败", result.stdout)
 
     def test_workflows_preserve_original_packaging_path(self):
-        # 用户选择恢复原出包流程；完整 harness 保留手动入口，不冒充已通过。
+        # 这份隔离副本有意只保留精简集：ci.yml / debug-build.yml /
+        # tool-extension-tests.yml。它不发正式包源、不建 GitHub Release，
+        # 以免一次 push 就发布别人已经装上的包。完整集在这三个之外还有
+        # build-release.yml，那是原仓库的形状。两种集合之外，多一个或少一个
+        # 都判红：不能靠某个文件缺失去放宽出包路径的检查。
+        directory = ROOT / ".github" / "workflows"
+        present = frozenset(path.name for path in directory.glob("*.yml"))
+        slim = frozenset({"ci.yml", "debug-build.yml", "tool-extension-tests.yml"})
+        complete = slim | {"build-release.yml"}
+        self.assertIn(
+            present, (slim, complete),
+            f"工作流集合既不是完整集也不是精简集：{sorted(present)}",
+        )
+        # 出包路径：先 make deb，再发布；这份副本没有 build-release.yml 时，
+        # 该文件的发布步骤只在完整集里，跳过它。
         for name, release_marker in (
             ("build-release.yml", "uses: softprops/action-gh-release@"),
             ("debug-build.yml", "- name: Create, upload and publish the release"),
         ):
+            if name not in present:
+                continue
             with self.subTest(name=name):
-                workflow = (ROOT / ".github/workflows" / name).read_text()
+                workflow = (directory / name).read_text()
                 build = workflow.index("make deb")
                 release = workflow.index(release_marker)
                 self.assertLess(build, release)

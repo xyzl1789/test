@@ -5,9 +5,11 @@
 name: CI
 
 on:
+  # 这份隔离副本靠推送触发验证：main、功能分支和安卓集成分支的 push 都编译
+  # 并跑宿主回归。正式发布仍只走 tag（release.yml），push 不发布任何东西。
   # 安卓集成分支只验证，不触发下方仅 main 可进入的正式发布。
   push:
-    branches: [integrate/android-only-20261210]
+    branches: [main, "feat/**", integrate/android-only-20261210]
   workflow_dispatch:
 
 permissions:
