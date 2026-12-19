@@ -458,6 +458,19 @@ check:
 # module maps; passing those too redefines every C module, so they are left
 # out.
 harness:
+	@log="$$(mktemp -t apelin-harness)"; \
+	status=0; \
+	$(MAKE) --no-print-directory harness-body 2>&1 | tee "$$log" || status=$$?; \
+	if [[ "$$status" -ne 0 ]]; then \
+		printf '::error title=宿主回归失败::make harness 未通过（退出码 %s）。\n' "$$status"; \
+		{ grep -E '(^|[[:space:]])(error:|fatal error:|FAIL:|ERROR:|Assertion failed)' "$$log" | head -n 30 || true; tail -n 25 "$$log"; } \
+			| sed -e 's/%/%25/g' | tr -d '\r' \
+			| while IFS= read -r line; do printf '::error title=宿主回归诊断::%s\n' "$${line:0:2000}"; done; \
+	fi; \
+	rm -f "$$log"; \
+	exit "$$status"
+
+harness-body:
 	@python3 -I -B "$(ROOT_DIR)/Tests/AndroidIntegration/test_contract.py"
 	@python3 -I -B "$(ROOT_DIR)/Tests/BuildLog/test_run_xcodebuild.py"
 	@python3 -I -B "$(ROOT_DIR)/Tests/UpstreamFusion/test_contract.py"
