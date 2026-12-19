@@ -1997,7 +1997,7 @@ final class PluginJSContext: @unchecked Sendable {
     }
 
     private static func resolveCurrentChatSelection() -> (chatID: String?, provider: AgentProvider, accountID: String?, model: String?)? {
-        let defaults = UserDefaults(suiteName: "wiki.qaq.apelin") ?? .standard
+        let defaults = UserDefaults(suiteName: "com.xyzl.apelin.test") ?? .standard
         let chatID = defaults.string(forKey: "chat.selectedID")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let decoder = JSONDecoder()
         var decoded: StoredModelSelection?

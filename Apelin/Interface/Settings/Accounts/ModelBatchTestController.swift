@@ -15,7 +15,7 @@ enum ModelBatchTestState: Equatable {
 /// Enable Models page and the independent result page share the same state.
 @MainActor
 final class ModelBatchTestSession {
-    static let didChange = Notification.Name("wiki.qaq.apelin.modelBatchTestChanged")
+    static let didChange = Notification.Name("com.xyzl.apelin.test.modelBatchTestChanged")
 
     let account: AgentAccount
     let models: [String]

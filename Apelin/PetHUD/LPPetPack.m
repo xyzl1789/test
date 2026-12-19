@@ -9,7 +9,7 @@
 #import <sys/stat.h>
 #import <unistd.h>
 
-NSErrorDomain const LPPetPackErrorDomain = @"wiki.qaq.apelin.pet-pack";
+NSErrorDomain const LPPetPackErrorDomain = @"com.xyzl.apelin.test.pet-pack";
 BOOL LPPackReject(NSError **error, LPPetPackError code) {
     if (error) {
         NSString *message;

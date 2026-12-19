@@ -42,7 +42,7 @@ void LPPetTestSetMultiple(CFDictionaryRef changes, CFArrayRef removed, CFStringR
     [values addEntriesFromDictionary:(__bridge NSDictionary *)changes];
 }
 uint32_t LPPetTestNotify(const char *name) {
-    Require(strcmp(name, "com.xyzl.apelin/pet-appearance-changed") == 0, "只能发送桌宠外观通知");
+    Require(strcmp(name, "com.xyzl.apelin.test/pet-appearance-changed") == 0, "只能发送桌宠外观通知");
     notifications++;
     return 0;
 }

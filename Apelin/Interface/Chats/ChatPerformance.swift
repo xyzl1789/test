@@ -10,7 +10,7 @@ enum ChatPerformance {
     static let active = Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true
 
     private static let log = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "wiki.qaq.apelin",
+        subsystem: Bundle.main.bundleIdentifier ?? "com.xyzl.apelin.test",
         category: "chat-performance",
     )
 

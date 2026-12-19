@@ -11,7 +11,7 @@ import struct ApelinProtocol.AgentPluginDispatchRequest
 import struct ApelinProtocol.AgentPluginDispatchResponse
 import Foundation
 
-/// A throwaway home with `Documents/wiki.qaq.apelin/Projects/<name>/`.
+/// A throwaway home with `Documents/com.xyzl.apelin.test/Projects/<name>/`.
 struct TemporaryHome {
     let home: URL
     let dataRoot: ApelinDataRoot

@@ -81,13 +81,13 @@ static BOOL focusBridgeExpected(void) {
     if (sysctlbyname("hw.machine", model, &length, NULL, 0) != 0 ||
         length > sizeof(model) || strncmp(model, "iPhone", 6) != 0) return NO;
     int token = -1;
-    if (notify_register_check("com.xyzl.apelin.foreground.status", &token) != NOTIFY_STATUS_OK) return NO;
+    if (notify_register_check("com.xyzl.apelin.test.foreground.status", &token) != NOTIFY_STATUS_OK) return NO;
     uint64_t state = 0;
     uint32_t status = notify_get_state(token, &state);
     notify_cancel(token);
     uint64_t pid = state >> 32;
     return status == NOTIFY_STATUS_OK && (state & 3) == 3 && pid > 0 && pid <= INT_MAX &&
-        focusIdentity((pid_t)pid, @"wiki.qaq.apelin");
+        focusIdentity((pid_t)pid, @"com.xyzl.apelin.test");
 }
 
 static char *focusMissingBridge(BOOL required) {
@@ -107,7 +107,7 @@ char *icli_focus_bridge_json(void) {
     address.sun_family = AF_UNIX;
     address.sun_len = sizeof(address);
     int length = snprintf(address.sun_path, sizeof(address.sun_path),
-                          "%s/com.xyzl.apelin.focus.%d.sock", cache, shell);
+                          "%s/com.xyzl.aplt.focus.%d.sock", cache, shell);
     if (length <= 0 || (size_t)length >= sizeof(address.sun_path)) return focusFailure(@"invalid_endpoint");
     struct stat st;
     if (lstat(address.sun_path, &st) != 0)

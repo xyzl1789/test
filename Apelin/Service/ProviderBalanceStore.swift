@@ -4,7 +4,7 @@ import Foundation
 import os.log
 
 extension Notification.Name {
-    static let providerBalancesChanged = Notification.Name("wiki.qaq.apelin.providerBalancesChanged")
+    static let providerBalancesChanged = Notification.Name("com.xyzl.apelin.test.providerBalancesChanged")
 }
 
 /// 胶囊、原余额卡片及账号额度页共用新线路；磁盘只保存脱敏快照与账号/池绑定。
@@ -12,7 +12,7 @@ extension Notification.Name {
 final class ProviderBalanceStore {
     static let shared = ProviderBalanceStore()
     private static let autoInterval: TimeInterval = 5 * 60
-    private let logger = Logger(subsystem: "wiki.qaq.apelin", category: "Balance")
+    private let logger = Logger(subsystem: "com.xyzl.apelin.test", category: "Balance")
     private var records = PreservedList<AgentQuotaDisplayRecord>()
     private var writable = true
     private var generation = UUID()

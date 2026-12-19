@@ -31,7 +31,7 @@ static void Require(int ok, const char *why) {
     if (!ok) { fprintf(stderr, "跨 UID 认证夹具失败：%s（errno=%d）\n", why, errno); exit(1); }
 }
 static void InstallRoot(const char *executable, char root[4096]) {
-    const char *suffix = "/usr/libexec/apelind";
+    const char *suffix = "/usr/libexec/apelind-test";
     size_t length = strlen(executable), tail = strlen(suffix);
     Require(length > tail && !strcmp(executable + length - tail, suffix), "测试程序必须在夹具固定相对位置");
     memcpy(root, executable, length - tail); root[length - tail] = 0;
@@ -42,7 +42,7 @@ static __attribute__((noinline)) void ProtectFixture(const char *root) {
     Require(getcwd(cwd, sizeof(cwd)) && realpath("install", expected) && !strcmp(root, expected), "只改变本次工作目录内 install 夹具");
     size_t prefix = strlen(cwd);
     Require(!strncmp(root, cwd, prefix) && !strcmp(root + prefix, "/install"), "夹具不可经链接指向项目外");
-    const char *suffix[] = {"", "/usr", "/usr/libexec", "/usr/libexec/apelind"};
+    const char *suffix[] = {"", "/usr", "/usr/libexec", "/usr/libexec/apelind-test"};
     atexit(Restore);
     for (unsigned i = 0; i < 4; ++i) {
         int length = snprintf(protectedPaths[i], sizeof(protectedPaths[i]), "%s%s", root, suffix[i]);
@@ -61,7 +61,7 @@ static int Accept(APPetEndpoint *endpoint) {
 static __attribute__((noinline)) void Server(const char *root) {
     Require(getuid() == 501 && geteuid() == 501, "exec 前已降为 mobile");
     char executable[4096];
-    Require(snprintf(executable, sizeof(executable), "%s/usr/libexec/apelind", root) > 0 &&
+    Require(snprintf(executable, sizeof(executable), "%s/usr/libexec/apelind-test", root) > 0 &&
         !APDaemonProcessIsSessionHost(executable), "mobile 角色不得冒充 root 会话宿主");
     APPetEndpoint endpoint;
     Require(!APPetEndpointOpenMobile(&endpoint, "cross-endpoint"), "mobile 不能借后台连接入口提权");

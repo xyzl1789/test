@@ -37,10 +37,10 @@ NSString *LPPetControlDirectory(void) {
             for (int i = 0; i < 8; i++) check ^= (uint8_t)(value >> (8 * i));
             if (check != 0) continue;
             if ([root hasPrefix:@"/private/var/"]) root = [root substringFromIndex:8];
-            return [root stringByAppendingPathComponent:@"var/mobile/.apln.501"];
+            return [root stringByAppendingPathComponent:@"var/mobile/.aplt.501"];
         }
     }
-    return @"/var/mobile/.apln.501";
+    return @"/var/mobile/.aplt.501";
 }
 int LPPetControlConnect(void) {
     APPetEndpoint endpoint;
@@ -69,7 +69,7 @@ int LPPetControlConnect(void) {
         APPetEndpointInitialize(&_endpoint);
         _authorize = [authorize copy];
         _mirror = mirror;
-        _queue = dispatch_queue_create("com.xyzl.apelin.pet-control", DISPATCH_QUEUE_SERIAL);
+        _queue = dispatch_queue_create("com.xyzl.apelin.test.pet-control", DISPATCH_QUEUE_SERIAL);
         atomic_init(&_ready, false);
         atomic_init(&_stopRequested, false);
     }

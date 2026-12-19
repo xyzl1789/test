@@ -123,7 +123,7 @@ struct ConversationToolTests {
                 nil
             }
         }.joined()
-        #expect(createdText.contains("apelin://conversation/child-session") && createdText.contains("apelin://project/\(Self.far.id)"))
+        #expect(createdText.contains("com.xyzl.apelin.test.link://conversation/child-session") && createdText.contains("com.xyzl.apelin.test.link://project/\(Self.far.id)"))
         let (_, sendAsked) = try await harness.run(.conversationSend, ["session_id": "far-chat", "text": "Also push", "project": .string(Self.far.id)])
         #expect(sendAsked.first?.detail == .otherProject(OtherProjectApproval(
             action: "send",
@@ -191,7 +191,7 @@ struct ConversationToolTests {
         }
         let own = try await answer(["prompt": "Import https://example.com/repo.git"])
         #expect(own["project"] as? String == "Hello" && own["isThisProject"] as? Bool == true)
-        #expect(own["projectLink"] as? String == "apelin://project/project-own")
+        #expect(own["projectLink"] as? String == "com.xyzl.apelin.test.link://project/project-own")
         #expect((own["note"] as? String)?.contains("pass project (its folder name or projectID)") == true)
         let far = try await answer(["prompt": "Import https://example.com/repo.git", "project": "Far"])
         #expect(far["project"] as? String == "Far" && far["projectID"] as? String == Self.far.id)
@@ -404,7 +404,7 @@ struct ConversationToolTests {
         )
         #expect(general.contains("# Conversations") && general.contains("apelin_conversation_create with project set to the new project"))
         for prompt in [project, general] {
-            #expect(prompt.contains("apelin://conversation/<session id>") && prompt.contains("apelin://project/<projectID>"))
+            #expect(prompt.contains("com.xyzl.apelin.test.link://conversation/<session id>") && prompt.contains("com.xyzl.apelin.test.link://project/<projectID>"))
             #expect(!prompt.contains("there is no Apelin URL scheme"))
         }
     }

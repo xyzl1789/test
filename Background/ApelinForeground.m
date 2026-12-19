@@ -19,9 +19,9 @@
 #import <dlfcn.h>
 #import <stdatomic.h>
 
-static NSString *const APFBundle = @"wiki.qaq.apelin";
-static const char *APFRequestName = "com.xyzl.apelin.foreground.request";
-static const char *APFStatusName = "com.xyzl.apelin.foreground.status";
+static NSString *const APFBundle = @"com.xyzl.apelin.test";
+static const char *APFRequestName = "com.xyzl.apelin.test.foreground.request";
+static const char *APFStatusName = "com.xyzl.apelin.test.foreground.status";
 static atomic_uint_fast64_t APFRequest;
 static atomic_bool APFApplied;
 static BOOL APFReady;
@@ -45,7 +45,7 @@ static void (*APFOriginalExit)(id, SEL, id);
 static os_log_t APFLog(void) {
     static os_log_t log;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ log = os_log_create("com.xyzl.apelin.foreground", "场景保活"); });
+    dispatch_once(&once, ^{ log = os_log_create("com.xyzl.apelin.test.foreground", "场景保活"); });
     return log;
 }
 
@@ -297,8 +297,8 @@ static void APFReadRequest(void) {
             APFOptions = options;
 #ifndef APELIN_FOREGROUND_TEST
             // 仅持久化显示／锁定偏好，绝不持久化 PID 或场景保持授权。
-            CFPreferencesSetAppValue(CFSTR("options"), (__bridge CFNumberRef)@(options), CFSTR("com.xyzl.apelin.foreground"));
-            CFPreferencesAppSynchronize(CFSTR("com.xyzl.apelin.foreground"));
+            CFPreferencesSetAppValue(CFSTR("options"), (__bridge CFNumberRef)@(options), CFSTR("com.xyzl.apelin.test.foreground"));
+            CFPreferencesAppSynchronize(CFSTR("com.xyzl.apelin.test.foreground"));
 #endif
         }
     }
@@ -341,7 +341,7 @@ __attribute__((constructor)) static void APFInitialize(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         APFScenes = [NSMapTable weakToStrongObjectsMapTable];
         APFContainers = [NSMapTable weakToStrongObjectsMapTable];
-        id savedOptions = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("options"), CFSTR("com.xyzl.apelin.foreground")));
+        id savedOptions = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("options"), CFSTR("com.xyzl.apelin.test.foreground")));
         if ([savedOptions isKindOfClass:NSNumber.class]) APFOptions = [savedOptions unsignedLongLongValue] & 28;
         typedef void (*Hook)(Class, SEL, IMP, IMP *);
         Hook hook = (Hook)dlsym(RTLD_DEFAULT, "MSHookMessageEx");

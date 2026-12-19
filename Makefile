@@ -23,9 +23,9 @@ DAEMON_BINARY       := $(PRODUCTS_DIR)/apelind
 # Packaging/Workers/<name>.entitlements.
 WORKERS             := apelin-environment apelin-build apelin-agent apelin-diagnostics apelin-log-reader
 WORKER_ENTITLEMENTS := $(addprefix $(ROOT_DIR)/Packaging/Workers/,$(addsuffix .entitlements,$(WORKERS)))
-PACKAGE_ID          := wiki.qaq.apelin
-BUNDLE_ID           := wiki.qaq.apelin
-DAEMON_ID           := wiki.qaq.apelind
+PACKAGE_ID          := com.xyzl.apelin.test
+BUNDLE_ID           := com.xyzl.apelin.test
+DAEMON_ID           := com.xyzl.apelind.test
 PROJECT_OBJECT_VERSION := 77
 
 # Which jailbreak layout the .deb is built for. roothide relocates the package
@@ -97,7 +97,7 @@ TEMPLATE_ENTITLEMENTS := $(wildcard $(ROOT_DIR)/Extensions/Development/wiki.qaq.
 	$(wildcard $(ROOT_DIR)/Extensions/Development/wiki.qaq.apelin.dev.cli/templates/*/Packaging/*.entitlements)
 # The one App Group the app and the widget extension share; the snapshot's
 # store names it too (Widgets/Shared/ChatWidgetSnapshot.swift).
-APP_GROUP           := group.wiki.qaq.apelin
+APP_GROUP           := group.com.xyzl.apelin.test
 LAUNCH_DAEMON       := $(ROOT_DIR)/Packaging/$(DAEMON_ID).plist
 # Every Swift source root, for the greps and the gates that read source.
 SOURCE_ROOTS        := $(ROOT_DIR)/Apelin $(ROOT_DIR)/Apelind $(ROOT_DIR)/Shared $(ROOT_DIR)/Widgets $(ROOT_DIR)/Shares $(ROOT_DIR)/Workers $(ROOT_DIR)/Packages/ApelinKit/Sources
@@ -342,7 +342,7 @@ check:
 	@python3 -I -B "$(DEVICE_TOOL)" lint
 	@plutil -lint "$(ENTITLEMENTS)" "$(DAEMON_ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)" "$(ROOT_DIR)/Shares/Info.plist" "$(LAUNCH_DAEMON)" $(WORKER_ENTITLEMENTS)
 	@for entitlements in $(WORKER_ENTITLEMENTS); do \
-		! /usr/libexec/PlistBuddy -c 'Print :wiki.qaq.apelin.client' "$$entitlements" >/dev/null 2>&1 \
+		! /usr/libexec/PlistBuddy -c 'Print :com.xyzl.apelin.test.client' "$$entitlements" >/dev/null 2>&1 \
 			|| { echo "error: $${entitlements#$(ROOT_DIR)/} carries the client entitlement; workers reach the session host by socketpair only" >&2; exit 65; }; \
 	done
 	@"$(ROOT_DIR)/Scripts/check-gpu-entitlements.py" "$(ENTITLEMENTS)" $(TEMPLATE_ENTITLEMENTS)
@@ -355,12 +355,12 @@ check:
 		! /usr/libexec/PlistBuddy -c "Print :$$key" "$(LAUNCH_DAEMON)" >/dev/null 2>&1 \
 			|| { echo "error: apelind is on demand; its launchd plist must not set $$key" >&2; exit 65; }; \
 	done
-	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :MachServices:wiki.qaq.apelin.service' "$(LAUNCH_DAEMON)")" == true ]] \
-		|| { echo "error: the launchd plist must advertise wiki.qaq.apelin.service, which is what starts apelind" >&2; exit 65; }
+	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :MachServices:com.xyzl.apelin.test.service' "$(LAUNCH_DAEMON)")" == true ]] \
+		|| { echo "error: the launchd plist must advertise com.xyzl.apelin.test.service, which is what starts apelind" >&2; exit 65; }
 	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :SoftResourceLimits:NumberOfFiles' "$(LAUNCH_DAEMON)")" == "10240" ]] \
 		|| { echo "error: the daemon and its sessions require a 10240 soft file-descriptor limit" >&2; exit 65; }
-	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$(LAUNCH_DAEMON)")" == "@PREFIX@/usr/libexec/apelind" ]] \
-		|| { echo "error: the launchd plist must start @PREFIX@/usr/libexec/apelind" >&2; exit 65; }
+	@[[ "$$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$(LAUNCH_DAEMON)")" == "@PREFIX@/usr/libexec/apelind-test" ]] \
+		|| { echo "error: the launchd plist must start @PREFIX@/usr/libexec/apelind-test" >&2; exit 65; }
 	@# One App Group, the same on the app and the widget extension and in the
 	@# snapshot's store; the packager reads both back out of the signed binaries.
 	@for entitlements in "$(ENTITLEMENTS)" "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)"; do \
@@ -372,7 +372,7 @@ check:
 	@grep -qF 'group = "$(APP_GROUP)"' "$(ROOT_DIR)/Shares/Shared/ShareTransfer.swift" \
 		|| { echo "error: ShareTransfer.group must be $(APP_GROUP)" >&2; exit 65; }
 	@for entitlements in "$(WIDGET_ENTITLEMENTS)" "$(SHARE_ENTITLEMENTS)"; do \
-		for key in wiki.qaq.apelin.client com.apple.private.security.no-sandbox platform-application com.apple.security.exception.mach-lookup.global-name; do \
+		for key in com.xyzl.apelin.test.client com.apple.private.security.no-sandbox platform-application com.apple.security.exception.mach-lookup.global-name; do \
 			! /usr/libexec/PlistBuddy -c "Print :$$key" "$$entitlements" >/dev/null 2>&1 \
 				|| { echo "error: $$entitlements carries $$key; app extensions stay sandboxed and unprivileged" >&2; exit 65; }; \
 		done; \

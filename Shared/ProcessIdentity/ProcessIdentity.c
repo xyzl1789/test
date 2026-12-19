@@ -410,7 +410,7 @@ static bool DaemonFiles(const char *root, APDaemonPeerSnapshot *output) {
         output->directoryModes[index] = metadata.st_mode;
     }
     char path[AP_PROCESS_PATH_BYTES];
-    int size = snprintf(path, sizeof(path), "%s/usr/libexec/apelind", prefix);
+    int size = snprintf(path, sizeof(path), "%s/usr/libexec/apelind-test", prefix);
     if (size < 0 || (size_t)size >= sizeof(path) || !realpath(path, output->executable)
         || strcmp(path, output->executable)) return Reject(EACCES);
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);

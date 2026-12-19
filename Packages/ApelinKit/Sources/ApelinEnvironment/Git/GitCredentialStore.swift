@@ -19,14 +19,14 @@ public protocol GitCredentialStore: Sendable {
 }
 
 /// The credentials in the keychain: generic-password items under service
-/// `wiki.qaq.apelin.git` in access group `wiki.qaq.apelin.git`, which only
+/// `com.xyzl.apelin.test.git` in access group `com.xyzl.apelin.test.git`, which only
 /// apelin-environment carries (Packaging/Workers/apelin-environment.entitlements),
 /// account the host, data the JSON `{"username", "token"}`. Readable after
 /// the first unlock, so a push runs with the screen locked; this device
 /// only, never synchronised.
 public struct KeychainGitCredentialStore: GitCredentialStore {
-    public static let service = "wiki.qaq.apelin.git"
-    public static let accessGroup = "wiki.qaq.apelin.git"
+    public static let service = "com.xyzl.apelin.test.git"
+    public static let accessGroup = "com.xyzl.apelin.test.git"
 
     public init() {}
 

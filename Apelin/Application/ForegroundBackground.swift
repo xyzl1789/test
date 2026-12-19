@@ -6,12 +6,12 @@ import UIKit
 /// App 只发布用户的选择；场景修改由独立 SpringBoard 模块执行，不再申请后台断言。
 @MainActor
 enum ForegroundBackground {
-    static let changed = Notification.Name("com.xyzl.apelin.foreground.changed")
+    static let changed = Notification.Name("com.xyzl.apelin.test.foreground.changed")
     /// 只在保活开关改变时发出，不让五秒状态回报反复触发实时活动重建快照。
-    static let enabledChanged = Notification.Name("com.xyzl.apelin.foreground.enabledChanged")
-    static let becameVisible = Notification.Name("com.xyzl.apelin.foreground.visible")
-    private static let requestName = "com.xyzl.apelin.foreground.request"
-    private static let statusName = "com.xyzl.apelin.foreground.status"
+    static let enabledChanged = Notification.Name("com.xyzl.apelin.test.foreground.enabledChanged")
+    static let becameVisible = Notification.Name("com.xyzl.apelin.test.foreground.visible")
+    private static let requestName = "com.xyzl.apelin.test.foreground.request"
+    private static let statusName = "com.xyzl.apelin.test.foreground.status"
     private static var requestToken: Int32 = -1
     private static var statusToken: Int32 = -1
     private static var timer: Timer?

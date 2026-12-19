@@ -9,7 +9,7 @@ import CAppXPC
 /// 控制端点只处理认证的查询/退出；会话状态与审批仍不授予 HUD 直接执行权限。
 @MainActor
 enum PetHUDHost {
-    private static let startupLog = Logger(subsystem: "wiki.qaq.apelin", category: "PetHUD")
+    private static let startupLog = Logger(subsystem: "com.xyzl.apelin.test", category: "PetHUD")
 
     static func run(interactive: Bool, instance: UUID) -> Int32 {
         guard let own = AppProcessKernelSnapshot.read(pid: getpid()) else {
@@ -44,7 +44,7 @@ enum PetHUDHost {
         // HUD 从自身已认证的规范化安装路径取得后台根位置，不向通用服务索要权限。
         // 随主应用退出的绑定由唯一后台监督器持有；root 父进程不能冒充主应用。
         let mode = LPLoadLifecycle()
-        let suffix = "/Applications/Apelin.app/Apelin"
+        let suffix = "/Applications/ApelinTest.app/Apelin"
         guard own.executable.hasSuffix(suffix) else {
             startupLog.error("桌宠启动被拒绝：无法确定本端可信安装位置")
             return EX_NOPERM
@@ -107,7 +107,7 @@ enum PetHUDHost {
 
     nonisolated private static func openSession(_ id: String) {
         guard UUID(uuidString: id) != nil else { return }
-        LPOpenDeepLink("apelin://conversation/\(id)")
+        LPOpenDeepLink("com.xyzl.apelin.test.link://conversation/\(id)")
     }
 
     nonisolated private static func localized(_ key: String) -> String {

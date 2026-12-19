@@ -10,8 +10,8 @@ struct PetPluginClient: Sendable {
     let directory: String
     let executable: String
     let daemon: String
-    private let catalogIO = DispatchQueue(label: "com.xyzl.apelin.pet.catalog")
-    private let actionIO = DispatchQueue(label: "com.xyzl.apelin.pet.invoke")
+    private let catalogIO = DispatchQueue(label: "com.xyzl.apelin.test.pet.catalog")
+    private let actionIO = DispatchQueue(label: "com.xyzl.apelin.test.pet.invoke")
 
     init(home: String, executable: String, daemon: String) {
         directory = PluginPaths.socketDirectory(home: home, uid: WorkerRole.mobileUID)

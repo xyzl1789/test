@@ -15,10 +15,10 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>wiki.qaq.apelind</string>
+	<string>com.xyzl.apelind.test</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>@PREFIX@/usr/libexec/apelind</string>
+		<string>@PREFIX@/usr/libexec/apelind-test</string>
 	</array>
 	<key>UserName</key>
 	<string>root</string>
@@ -29,7 +29,7 @@
 	<integer>18</integer>
 	<key>MachServices</key>
 	<dict>
-		<key>wiki.qaq.apelin.service</key>
+		<key>com.xyzl.apelin.test.service</key>
 		<true/>
 	</dict>
 	<key>SoftResourceLimits</key>

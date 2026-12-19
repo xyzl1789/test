@@ -5,8 +5,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 extension Notification.Name {
-    static let apelinPluginsDidChange = Notification.Name("com.xyzl.apelin.plugins.ui-changed")
-    static let apelinOpenPluginCreatorPrompt = Notification.Name("com.xyzl.apelin.plugins.open-creator-prompt")
+    static let apelinPluginsDidChange = Notification.Name("com.xyzl.apelin.test.plugins.ui-changed")
+    static let apelinOpenPluginCreatorPrompt = Notification.Name("com.xyzl.apelin.test.plugins.open-creator-prompt")
 }
 
 /// Settings ▸ Agent ▸ Plugins: manages installed full-stack JS plugins, live host

@@ -4,7 +4,7 @@ import Foundation
 extension Notification.Name {
     /// Posted whenever an exclusion rule or an automatic-assistant switch
     /// changes, so the settings rows and the composer can refresh together.
-    static let modelExclusionsChanged = Notification.Name("wiki.qaq.apelin.modelExclusionsChanged")
+    static let modelExclusionsChanged = Notification.Name("com.xyzl.apelin.test.modelExclusionsChanged")
 }
 
 /// 自动助手和测速使用同一套供应商/模型规则。两个集合可分别作为排除列表或允许列表；

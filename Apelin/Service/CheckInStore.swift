@@ -5,7 +5,7 @@ import os.log
 
 extension Notification.Name {
     /// 签到状态变了：设置入口与签到页一起更新。
-    static let checkInChanged = Notification.Name("wiki.qaq.apelin.checkInChanged")
+    static let checkInChanged = Notification.Name("com.xyzl.apelin.test.checkInChanged")
 }
 
 /// 只保存脱敏结果；平台、账号槽位分别索引，自动签到按当天已尝试的账号记录。
@@ -180,7 +180,7 @@ final class CheckInStore {
             return fresh
         } catch {
             lastRequestFailed = true
-            Logger(subsystem: "wiki.qaq.apelin", category: "CheckIn").error("签到请求未能完成")
+            Logger(subsystem: "com.xyzl.apelin.test", category: "CheckIn").error("签到请求未能完成")
             return []
         }
     }

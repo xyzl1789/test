@@ -11,11 +11,11 @@ public enum PluginPaths {
     public static let stateFileName = "state.json"
     public static let defaultCatalogURL = "https://raw.githubusercontent.com/1103945342/LurosPlugins/main/index.json"
     public static let defaultCatalogName = "Luros Official Plugins"
-    public static let changedNotification = "com.xyzl.apelin.plugins.changed"
-    public static let controlNotification = "com.xyzl.apelin.plugins.control"
-    public static let petActionsNotification = "com.xyzl.apelin.plugins.pet-actions"
-    public static let uiSlotsNotification = "com.xyzl.apelin.plugins.ui-slots"
-    public static let screenChangedNotification = "com.xyzl.apelin.plugins.screen-changed"
+    public static let changedNotification = "com.xyzl.apelin.test.plugins.changed"
+    public static let controlNotification = "com.xyzl.apelin.test.plugins.control"
+    public static let petActionsNotification = "com.xyzl.apelin.test.plugins.pet-actions"
+    public static let uiSlotsNotification = "com.xyzl.apelin.test.plugins.ui-slots"
+    public static let screenChangedNotification = "com.xyzl.apelin.test.plugins.screen-changed"
 
     public static func socketPath(home: String? = nil, uid: UInt32 = 501) -> String {
         socketDirectory(home: home, uid: uid) + "/" + ApelinControlDirectory.pluginHostSocketName

@@ -193,7 +193,7 @@ final class PluginHostSupervisor: @unchecked Sendable {
     }
 
     private func resolveExecutable() -> String? {
-        let base = installRoot == "/" ? "/Applications/Apelin.app/Apelin" : installRoot + "/Applications/Apelin.app/Apelin"
+        let base = installRoot == "/" ? "/Applications/ApelinTest.app/Apelin" : installRoot + "/Applications/ApelinTest.app/Apelin"
         guard let canonical = canonicalPath(base), isRootOwnedExecutable(canonical) else {
             return nil
         }

@@ -130,7 +130,7 @@ final class ChatTraceSteps: UIView {
     private static var sizingThought: ChatThoughtRow?
     private static var sizingTextSize: UIContentSizeCategory?
     private static let slowStep: CFTimeInterval = 0.004
-    private static let log = Logger(subsystem: "wiki.qaq.apelin", category: "ChatTranscript")
+    private static let log = Logger(subsystem: "com.xyzl.apelin.test", category: "ChatTranscript")
 
     private static func measuredHeight(of step: ChatMessage, width: CGFloat) -> CGFloat {
         let stamp = StepStamp(

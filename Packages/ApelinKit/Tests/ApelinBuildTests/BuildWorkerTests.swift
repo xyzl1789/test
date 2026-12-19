@@ -106,7 +106,7 @@ final class BuildWorkerTests: XCTestCase {
         // what the host reads off the wire, by name
         let createdJSON = try JSONValue(encoding: created)
         XCTAssertNotNil(createdJSON["descriptionDigests"]?["build"]?.stringValue)
-        XCTAssertEqual(created.path, home.path + "/Documents/wiki.qaq.apelin/Projects/Worker Tweak")
+        XCTAssertEqual(created.path, home.path + "/Documents/com.xyzl.apelin.test/Projects/Worker Tweak")
         let check = try worker.projectCheck(ProjectCheckRequest(projectID: created.projectID))
         XCTAssertTrue(check.passed, "\(check.diagnostics)")
         XCTAssertEqual(check.descriptionDigests, created.descriptionDigests)
@@ -131,7 +131,7 @@ final class BuildWorkerTests: XCTestCase {
         XCTAssertEqual(artifact.projectID, created.projectID)
         XCTAssertEqual(artifact.packagingDigest, created.descriptionDigests?.packaging)
         let debPath = try XCTUnwrap(artifact.path)
-        XCTAssertTrue(debPath.hasPrefix(home.path + "/Documents/wiki.qaq.apelin/Builds/"), debPath)
+        XCTAssertTrue(debPath.hasPrefix(home.path + "/Documents/com.xyzl.apelin.test/Builds/"), debPath)
         XCTAssertEqual(try CanonicalJSON.sha256Tag(Data(contentsOf: URL(fileURLWithPath: debPath))), artifact.digest)
         let members = try DebArchiveReader.contents(of: .path(debPath), contentsLimit: 0).members
         XCTAssertTrue(members.contains("control.tar.gz"), "\(members)")

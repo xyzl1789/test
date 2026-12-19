@@ -24,7 +24,7 @@ public enum AndroidToolEnvironment {
         guard let shell = shellCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             throw AndroidToolEnvironmentFailure("Android 工具所需的 shell 不存在")
         }
-        let library = URL(fileURLWithPath: root).appendingPathComponent("Applications/Apelin.app/Frameworks/libwx_jit.dylib")
+        let library = URL(fileURLWithPath: root).appendingPathComponent("Applications/ApelinTest.app/Frameworks/libwx_jit.dylib")
         let frameworks = library.deletingLastPathComponent()
         guard let frameworkRoot = CanonicalPath.resolve(frameworks.path),
               let shim = CanonicalPath.resolve(library.path),

@@ -78,7 +78,7 @@ struct PetStoreReview: @unchecked Sendable {
 enum PetStoreService {
     static let source = "https://raw.githubusercontent.com/1103945342/LurosPets/main/index.json"
     static let builtinIDs = ["builtin.cat", "builtin.girl", "builtin.pony", "builtin.whale"]
-    private static let io = DispatchQueue(label: "com.xyzl.apelin.pet-store", qos: .userInitiated)
+    private static let io = DispatchQueue(label: "com.xyzl.apelin.test.pet-store", qos: .userInitiated)
 
     private static func perform<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try Task.checkCancellation()

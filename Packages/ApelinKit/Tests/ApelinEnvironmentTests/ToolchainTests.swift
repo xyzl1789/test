@@ -236,7 +236,7 @@ final class ToolchainServiceTests: XCTestCase {
         XCTAssertEqual(record.version, "27.0", "the newest product")
         XCTAssertEqual(record.components, [ToolchainComponent(kind: .c, selfCheckPassed: true)])
         XCTAssertEqual(record.installationID, "inst-1")
-        XCTAssertEqual(record.packageID, "wiki.qaq.apelin.toolchain.0123456789abcdef01234567")
+        XCTAssertEqual(record.packageID, "com.xyzl.apelin.test.toolchain.0123456789abcdef01234567")
         XCTAssertEqual(record.path, installedPath(home))
         XCTAssertEqual(record.contentDigest, ToolchainService.contentDigest(["usr/bin/clang": "digest"]))
         let stages = log.events.filter { $0.0 == "stage" }.compactMap { $0.1?["stage"]?.stringValue }
@@ -916,7 +916,7 @@ final class ToolchainPackagerTests: XCTestCase {
             XCTAssertEqual(contents.members.first, "debian-binary")
             XCTAssertTrue(contents.members.contains("control.tar.gz"), "a control member the host reads: \(contents.members)")
             let control = try contents.control()
-            XCTAssertEqual(control.package, "wiki.qaq.apelin.toolchain." + FakeBackend.id)
+            XCTAssertEqual(control.package, "com.xyzl.apelin.test.toolchain." + FakeBackend.id)
             XCTAssertEqual(control.architecture, architecture)
             XCTAssertNil(control["Depends"])
             XCTAssertEqual(control["Icon"], "https://owngoal-dev.github.io/Apelin/icons/wiki.qaq.apelin.toolchain.png")

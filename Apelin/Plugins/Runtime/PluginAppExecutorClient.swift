@@ -51,7 +51,7 @@ final class PluginAgentTriggerInbox: @unchecked Sendable {
 }
 
 extension Notification.Name {
-    static let apelinPluginAgentTrigger = Notification.Name("com.xyzl.apelin.plugins.agent-trigger")
+    static let apelinPluginAgentTrigger = Notification.Name("com.xyzl.apelin.test.plugins.agent-trigger")
 }
 
 /// 主应用反向执行器。启动轮次与连接对象共同隔离重连，未验证 ACK 的连接不可派发。

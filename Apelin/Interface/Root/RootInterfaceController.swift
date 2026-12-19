@@ -129,7 +129,7 @@ final class RootInterfaceController: UIViewController {
     /// 启动时锁存，后续手动打开设置的新标记不能改变本次恢复决策。
     private let previousOpeningInterrupted = ChatOpeningRecovery.pending()
     @objc private dynamic var opensChatAfterWelcome = false
-    /// An `apelin://` link that came before the conversations were read,
+    /// An `com.xyzl.apelin.test.link://` link that came before the conversations were read,
     /// or an import that came during the welcome.
     private var pendingLink: ApelinLink?
     /// A link is being looked up: the launch's own restore waits for it.
@@ -644,7 +644,7 @@ final class RootInterfaceController: UIViewController {
     /// unless a drawer is out over it (`syncViewedChat`).
     ///
     /// Every way to a conversation goes through here — a row, New Chat, the
-    /// launch, a fork, an `apelin://` link — so the page and the highlight
+    /// launch, a fork, an `com.xyzl.apelin.test.link://` link — so the page and the highlight
     /// cannot end up naming different conversations.
     private func open(_ chat: ChatSummary?, picked: Bool) {
         var timing = ChatRefreshTiming("打开会话入口")
@@ -702,7 +702,7 @@ final class RootInterfaceController: UIViewController {
         }
     }
 
-    /// Opens an `apelin://` link: its conversation, in its project, as if
+    /// Opens an `com.xyzl.apelin.test.link://` link: its conversation, in its project, as if
     /// picked, which on an iPhone puts the drawer away. It is opened the one
     /// way a conversation is (`open(_:picked:)`), so the page leaves the one
     /// it showed rather than the sidebar's highlight moving alone. One that

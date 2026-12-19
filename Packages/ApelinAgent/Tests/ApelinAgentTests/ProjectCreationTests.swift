@@ -124,7 +124,7 @@ struct ProjectCreationTests {
         #expect(await backend.calls.isEmpty)
         let project = try runner(home, project: home.project, backend: backend)
         let created = try await project.run(.local(.projectCreate), toolCallID: "call-2", arguments: .object(["template": "x/y", "name": "Clock"]), cancellation: nil, mcp: nil)
-        #expect(text(created).contains("apelin://project/"))
+        #expect(text(created).contains("com.xyzl.apelin.test.link://project/"))
         #expect(await backend.calls == [.createProject(template: "x/y", name: "Clock", values: [:])])
     }
 
@@ -174,7 +174,7 @@ struct ProjectCreationTests {
     func `The screen tools leave Apelin's own screen to the user`() throws {
         let home = try TemporaryHome()
         defer { home.remove() }
-        #expect(AgentToolName.screenInteract.summary.contains("Never in Apelin itself (wiki.qaq.apelin)"))
+        #expect(AgentToolName.screenInteract.summary.contains("Never in Apelin itself (com.xyzl.apelin.test)"))
         // A project is deleted by its own tool, never by taps through All Projects.
         #expect(AgentToolName.screenInteract.summary.contains("a project is deleted with apelin_project_delete"))
         let prompt = SystemPrompt.make(project: home.project, projectRoot: home.projectURL.path, skills: [], mcpServers: [])

@@ -44,10 +44,10 @@ int main(void) {
         NSDictionary *snapshot = APFFocusSnapshot();
         NSCAssert([snapshot[@"verified"] isEqual:@YES] && [snapshot[@"bundle_id"] isEqual:app.bundleIdentifier] &&
                   [snapshot[@"pid"] isEqual:@1234], @"可见应用应返回自己的身份");
-        app.bundleIdentifier = @"wiki.qaq.apelin";
+        app.bundleIdentifier = @"com.xyzl.apelin.test";
         app.processState.pid = 5678;
         snapshot = APFFocusSnapshot();
-        NSCAssert([snapshot[@"bundle_id"] isEqual:@"wiki.qaq.apelin"] && [snapshot[@"pid"] isEqual:@5678], @"不能一律排除本应用或沿用旧前台");
+        NSCAssert([snapshot[@"bundle_id"] isEqual:@"com.xyzl.apelin.test"] && [snapshot[@"pid"] isEqual:@5678], @"不能一律排除本应用或沿用旧前台");
         FocusLocked = YES;
         NSCAssert([APFFocusSnapshot()[@"verified"] isEqual:@NO], @"锁屏不允许读取底层应用");
         FocusLocked = NO;

@@ -30,7 +30,7 @@ architecture="${10}"
 install_prefix="${11}"
 flavor="${12}"
 # Where the worker executables were built; each is installed at
-# <prefix>/usr/libexec/apelin/<name> and signed with
+# <prefix>/usr/libexec/apelin-test/<name> and signed with
 # Packaging/Workers/<name>.entitlements.
 workers_dir="${13}"
 workers=(apelin-environment apelin-build apelin-agent apelin-diagnostics apelin-log-reader)
@@ -52,18 +52,18 @@ foreground_binary="$workers_dir/ApelinForeground.$flavor.dylib"
 packaging_root="$(cd "$(dirname "$control_template")/.." && pwd -P)"
 # Sourced by the bootstrap's /etc/profile after it sets PATH anew: puts the
 # toolchain Apelin's terminal named in APELIN_TOOLCHAIN_BIN back in front.
-login_profile="$packaging_root/profile.d/wiki.qaq.apelin.sh"
+login_profile="$packaging_root/profile.d/com.xyzl.apelin.test.sh"
 [[ -f "$login_profile" ]] || { echo "error: missing packaging input: $login_profile" >&2; exit 66; }
 /bin/sh -n "$login_profile" || { echo "error: $login_profile is not valid sh" >&2; exit 65; }
 
 # 小组件和分享扩展各自签名。两者都在沙盒内，只与主应用共用 App Group。
 widget_appex=ApelinWidgets.appex
-widget_bundle_identifier=wiki.qaq.apelin.widgets
+widget_bundle_identifier=com.xyzl.apelin.test.widgets
 widget_entitlements="$packaging_root/ApelinWidgets.entitlements"
 share_appex=ApelinShare.appex
-share_bundle_identifier=wiki.qaq.apelin.share
+share_bundle_identifier=com.xyzl.apelin.test.share
 share_entitlements="$packaging_root/ApelinShare.entitlements"
-app_group=group.wiki.qaq.apelin
+app_group=group.com.xyzl.apelin.test
 
 [[ -d "$app_bundle" && -f "$app_bundle/Info.plist" ]] || { echo "error: $app_bundle is not a complete app bundle; expected a directory containing Info.plist" >&2; exit 66; }
 [[ -x "$daemon_binary" ]] || { echo "error: daemon binary is missing" >&2; exit 66; }
@@ -147,8 +147,8 @@ for native_binary in "${native_binaries[@]}"; do
 done
 
 bundle_identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_bundle/Info.plist")"
-[[ "$bundle_identifier" == wiki.qaq.apelin && -x "$app_bundle/$app_executable" ]] || {
-    echo "error: $app_bundle is not the Apelin app; expected bundle ID wiki.qaq.apelin and an executable $app_executable" >&2
+[[ "$bundle_identifier" == com.xyzl.apelin.test && -x "$app_bundle/$app_executable" ]] || {
+    echo "error: $app_bundle is not the Apelin app; expected bundle ID com.xyzl.apelin.test and an executable $app_executable" >&2
     exit 65
 }
 
@@ -224,12 +224,12 @@ chmod 0755 "$staging"
 
 debian="$staging/DEBIAN"
 installed_root="$staging$install_prefix"
-installed_app="$installed_root/Applications/Apelin.app"
-installed_daemon="$installed_root/usr/libexec/apelind"
-installed_plist="$installed_root/Library/LaunchDaemons/wiki.qaq.apelind.plist"
-installed_workers="$installed_root/usr/libexec/apelin"
-installed_share="$installed_root/usr/share/apelin"
-installed_profile="$installed_root/etc/profile.d/wiki.qaq.apelin.sh"
+installed_app="$installed_root/Applications/ApelinTest.app"
+installed_daemon="$installed_root/usr/libexec/apelind-test"
+installed_plist="$installed_root/Library/LaunchDaemons/com.xyzl.apelind.test.plist"
+installed_workers="$installed_root/usr/libexec/apelin-test"
+installed_share="$installed_root/usr/share/apelin-test"
+installed_profile="$installed_root/etc/profile.d/com.xyzl.apelin.test.sh"
 mkdir -p "$debian" "$(dirname "$installed_app")" "$(dirname "$installed_daemon")" "$(dirname "$installed_plist")" "$installed_workers" \
     "$installed_share" "$(dirname "$installed_profile")"
 cp "$login_profile" "$installed_profile"
@@ -237,16 +237,16 @@ cp "$login_profile" "$installed_profile"
 foreground_dir="$installed_root/Library/MobileSubstrate/DynamicLibraries"
 foreground_source="$installed_share/ForegroundSource"
 mkdir -p "$foreground_dir" "$foreground_source"
-cp "$foreground_binary" "$foreground_dir/ApelinForeground.dylib"
-cp "$repository_root/Background/ApelinForeground.plist" "$foreground_dir/ApelinForeground.plist"
+cp "$foreground_binary" "$foreground_dir/ApelinTestForeground.dylib"
+cp "$repository_root/Background/ApelinForeground.plist" "$foreground_dir/ApelinTestForeground.plist"
 for source_file in ApelinForeground.m ForegroundFocusServer.h ApelinForeground.plist build.sh README.md LICENSE; do
     cp "$repository_root/Background/$source_file" "$foreground_source/$source_file"
 done
-chmod 0644 "$foreground_dir/ApelinForeground.plist" "$foreground_source/"*
-chmod 0755 "$foreground_dir/ApelinForeground.dylib"
+chmod 0644 "$foreground_dir/ApelinTestForeground.plist" "$foreground_source/"*
+chmod 0755 "$foreground_dir/ApelinTestForeground.dylib"
 expected_foreground_arch=arm64
 [[ "$flavor" != roothide ]] || expected_foreground_arch=arm64e
-[[ "$(lipo -archs "$foreground_dir/ApelinForeground.dylib")" == "$expected_foreground_arch" ]] || {
+[[ "$(lipo -archs "$foreground_dir/ApelinTestForeground.dylib")" == "$expected_foreground_arch" ]] || {
     echo '错误：后台模块架构与 bootstrap 不匹配' >&2; exit 65;
 }
 chmod 0644 "$installed_profile"
@@ -258,7 +258,7 @@ sed -e "s|@PREFIX@|$install_prefix|g" -e "s|@ROOTFS@|$rootfs|g" "$launch_plist" 
 # The daemon recovers its install root by stripping this suffix off its own
 # executable path, so the plist has to launch it by the path it is installed
 # at — a mismatch and every bootstrap path it derives is wrong.
-[[ "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$installed_plist")" == "$install_prefix/usr/libexec/apelind" ]] || {
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$installed_plist")" == "$install_prefix/usr/libexec/apelind-test" ]] || {
     echo "error: the launch daemon does not point at the installed apelind" >&2
     exit 65
 }
@@ -332,8 +332,8 @@ for library in ${embedded[@]+"${embedded[@]}"}; do
     ldid -S -Cadhoc "$library_binary"
 done
 
-strip_and_check_private_paths "$foreground_dir/ApelinForeground.dylib"
-ldid -S -Cadhoc "$foreground_dir/ApelinForeground.dylib"
+strip_and_check_private_paths "$foreground_dir/ApelinTestForeground.dylib"
+ldid -S -Cadhoc "$foreground_dir/ApelinTestForeground.dylib"
 strip_and_check_private_paths "$installed_app/$app_executable"
 strip_and_check_private_paths "$installed_daemon"
 
@@ -413,7 +413,7 @@ icloud_storage_entitlements=(
 # 共用此 Mach-O，只允许通过认证的固定参数创建；这不赋予任意执行能力。
 ldid -e "$installed_app/$app_executable" >"$app_signed_entitlements"
 python3 -I -B "$repository_root/Scripts/check-pet-hud-entitlements.py" app "$app_signed_entitlements"
-for key in wiki.qaq.apelin.client \
+for key in com.xyzl.apelin.test.client \
     platform-application \
     com.apple.private.security.no-sandbox \
     com.apple.private.security.storage.AppBundles \
@@ -425,7 +425,7 @@ done
     echo "error: app is missing the GPU iokit-user-client-class list" >&2
     exit 65
 }
-[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.exception.mach-lookup.global-name:0' "$app_signed_entitlements")" == wiki.qaq.apelin.service ]] || {
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.exception.mach-lookup.global-name:0' "$app_signed_entitlements")" == com.xyzl.apelin.test.service ]] || {
     echo "error: app is missing the daemon mach lookup entitlement" >&2
     exit 65
 }
@@ -469,7 +469,7 @@ for extension in "$installed_widget/$widget_executable" "$installed_share/$share
     for key in "${icloud_storage_entitlements[@]}"; do
         require_absent "$signed_entitlements" "$key" "$extension"
     done
-    for key in wiki.qaq.apelin.client \
+    for key in com.xyzl.apelin.test.client \
         wiki.qaq.irisin.client \
         platform-application \
         com.apple.private.security.no-sandbox \
@@ -499,7 +499,7 @@ done
     echo "error: apelind is missing the usernotifications bundle-identifiers entitlement for $bundle_identifier" >&2
     exit 65
 }
-require_absent "$daemon_signed_entitlements" wiki.qaq.apelin.client apelind
+require_absent "$daemon_signed_entitlements" com.xyzl.apelin.test.client apelind
 require_absent "$daemon_signed_entitlements" com.apple.security.iokit-user-client-class apelind
 
 # The workers: platform and unsandboxed, and never a way into the public
@@ -521,7 +521,7 @@ for worker in "${workers[@]}"; do
             require_true "$worker_signed_entitlements" "$key"
         done
     fi
-    require_absent "$worker_signed_entitlements" wiki.qaq.apelin.client "$worker"
+    require_absent "$worker_signed_entitlements" com.xyzl.apelin.test.client "$worker"
     require_absent "$worker_signed_entitlements" wiki.qaq.irisin.client "$worker"
     require_absent "$worker_signed_entitlements" com.apple.private.usernotifications.bundle-identifiers "$worker"
     require_absent "$worker_signed_entitlements" com.apple.security.exception.mach-lookup.global-name "$worker"
@@ -574,33 +574,33 @@ if dpkg-deb -f "$temporary_deb" Recommends Suggests | grep -qF 'wiki.qaq.apelin.
     exit 65
 fi
 contents="$(dpkg-deb --contents "$temporary_deb")"
-grep -F ".$install_prefix/Applications/Apelin.app/$app_executable" <<<"$contents" >/dev/null
-grep -F ".$install_prefix/Applications/Apelin.app/Licenses.json" <<<"$contents" >/dev/null
-for component in Library/MobileSubstrate/DynamicLibraries/ApelinForeground.dylib \
-    Library/MobileSubstrate/DynamicLibraries/ApelinForeground.plist \
-    Applications/Apelin.app/ApelinForeground-LICENSE.txt \
-    usr/share/apelin/ForegroundSource/ApelinForeground.m \
-    usr/share/apelin/ForegroundSource/ForegroundFocusServer.h \
-    usr/share/apelin/ForegroundSource/build.sh usr/share/apelin/ForegroundSource/LICENSE; do
+grep -F ".$install_prefix/Applications/ApelinTest.app/$app_executable" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Applications/ApelinTest.app/Licenses.json" <<<"$contents" >/dev/null
+for component in Library/MobileSubstrate/DynamicLibraries/ApelinTestForeground.dylib \
+    Library/MobileSubstrate/DynamicLibraries/ApelinTestForeground.plist \
+    Applications/ApelinTest.app/ApelinForeground-LICENSE.txt \
+    usr/share/apelin-test/ForegroundSource/ApelinForeground.m \
+    usr/share/apelin-test/ForegroundSource/ForegroundFocusServer.h \
+    usr/share/apelin-test/ForegroundSource/build.sh usr/share/apelin-test/ForegroundSource/LICENSE; do
     grep -F ".$install_prefix/$component" <<<"$contents" >/dev/null
 done
-grep -F ".$install_prefix/Applications/Apelin.app/PlugIns/$widget_appex/$widget_executable" <<<"$contents" >/dev/null
-grep -F ".$install_prefix/Applications/Apelin.app/PlugIns/$share_appex/$share_executable" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Applications/ApelinTest.app/PlugIns/$widget_appex/$widget_executable" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Applications/ApelinTest.app/PlugIns/$share_appex/$share_executable" <<<"$contents" >/dev/null
 for resource in "${app_resources[@]}"; do
-    grep -F ".$install_prefix/Applications/Apelin.app/$resource/Info.plist" <<<"$contents" >/dev/null
+    grep -F ".$install_prefix/Applications/ApelinTest.app/$resource/Info.plist" <<<"$contents" >/dev/null
 done
-grep -F ".$install_prefix/usr/libexec/apelind" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/usr/libexec/apelind-test" <<<"$contents" >/dev/null
 for worker in "${workers[@]}"; do
-    grep -F ".$install_prefix/usr/libexec/apelin/$worker" <<<"$contents" >/dev/null
+    grep -F ".$install_prefix/usr/libexec/apelin-test/$worker" <<<"$contents" >/dev/null
 done
 for resource in "${worker_resources[@]}"; do
-    grep -F ".$install_prefix/usr/libexec/apelin/$resource/Info.plist" <<<"$contents" >/dev/null
+    grep -F ".$install_prefix/usr/libexec/apelin-test/$resource/Info.plist" <<<"$contents" >/dev/null
 done
 for library in "${worker_runtime_libraries[@]}"; do
-    grep -F ".$install_prefix/usr/libexec/apelin/$library" <<<"$contents" >/dev/null
+    grep -F ".$install_prefix/usr/libexec/apelin-test/$library" <<<"$contents" >/dev/null
 done
-grep -F ".$install_prefix/Library/LaunchDaemons/wiki.qaq.apelind.plist" <<<"$contents" >/dev/null
-grep -F ".$install_prefix/etc/profile.d/wiki.qaq.apelin.sh" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/Library/LaunchDaemons/com.xyzl.apelind.test.plist" <<<"$contents" >/dev/null
+grep -F ".$install_prefix/etc/profile.d/com.xyzl.apelin.test.sh" <<<"$contents" >/dev/null
 
 mv -f "$temporary_deb" "$output_deb"
 echo "Packaged Apelin ($flavor): $output_deb"

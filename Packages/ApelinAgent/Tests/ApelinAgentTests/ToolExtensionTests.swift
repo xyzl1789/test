@@ -354,7 +354,7 @@ struct ToolExtensionTests {
             #expect(ApprovalPolicy(mode: mode, asksBeforeScreen: false).evaluate(facts, root: root) == .allow(.relaxed))
         }
         #expect(ApprovalPolicy(mode: .confirm, asksBeforeScreen: false).evaluate(facts, root: root) != .allow(.relaxed))
-        for target: JSONValue in [.null, "", "*", "wiki.qaq.apelin", "Wiki.Qaq.Apelin", "com.xyzl.\u{0}bad"] {
+        for target: JSONValue in [.null, "", "*", "com.xyzl.apelin.test", "Wiki.Qaq.Apelin", "com.xyzl.\u{0}bad"] {
             await #expect(throws: ToolArgumentError.self) {
                 _ = try await runner.gatherFacts(.toolExtension(screen), arguments: ["target_id": target])
             }

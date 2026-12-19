@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>application-identifier</key>
-	<string>wiki.qaq.apelin.share</string>
+	<string>com.xyzl.apelin.test.share</string>
 	<key>com.apple.security.application-groups</key>
-	<array><string>group.wiki.qaq.apelin</string></array>
+	<array><string>group.com.xyzl.apelin.test</string></array>
 </dict>
 </plist>

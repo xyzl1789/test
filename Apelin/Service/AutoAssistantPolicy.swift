@@ -4,7 +4,7 @@ import Foundation
 extension Notification.Name {
     /// Posted when a conversation's automatic-assistant settings change, so
     /// the menu that shows them and an open conversation both refresh.
-    static let autoAssistantPolicyChanged = Notification.Name("wiki.qaq.apelin.autoAssistantPolicyChanged")
+    static let autoAssistantPolicyChanged = Notification.Name("com.xyzl.apelin.test.autoAssistantPolicyChanged")
 }
 
 /// The automatic assistant as a conversation's own setting rather than the

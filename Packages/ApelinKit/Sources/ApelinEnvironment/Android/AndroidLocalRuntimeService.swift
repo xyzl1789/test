@@ -454,8 +454,8 @@ public final class AndroidLocalRuntimeService: @unchecked Sendable {
     private func resolveWXJITDylib() -> URL? {
         let prefix = layout.installRoot == "/" ? "" : layout.installRoot
         let candidates = [
-            URL(fileURLWithPath: "\(prefix)/Applications/Apelin.app/Frameworks/libwx_jit.dylib"),
-            URL(fileURLWithPath: "\(prefix)/Applications/Apelin.app/libwx_jit.dylib"),
+            URL(fileURLWithPath: "\(prefix)/Applications/ApelinTest.app/Frameworks/libwx_jit.dylib"),
+            URL(fileURLWithPath: "\(prefix)/Applications/ApelinTest.app/libwx_jit.dylib"),
             layout.data.android.appendingPathComponent("libwx_jit.dylib"),
         ]
         return candidates.first { FileManager.default.isReadableFile(atPath: $0.path) }

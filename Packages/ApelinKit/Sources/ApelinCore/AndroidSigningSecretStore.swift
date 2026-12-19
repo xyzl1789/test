@@ -38,8 +38,8 @@ public protocol AndroidSigningSecretStore: Sendable {
 /// 环境与构建 worker 共用的独立组；不扩大 Git、账号或插件的凭据访问权限。
 /// 首次解锁后可用于后台构建，仅本机保存，不通过 iCloud 同步。
 public struct KeychainAndroidSigningSecretStore: AndroidSigningSecretStore {
-    public static let service = "wiki.qaq.apelin.android-signing"
-    public static let accessGroup = "wiki.qaq.apelin.android-signing"
+    public static let service = "com.xyzl.apelin.test.android-signing"
+    public static let accessGroup = "com.xyzl.apelin.test.android-signing"
 
     public init() {}
 

@@ -3,7 +3,7 @@ import ApelinProtocol
 import Foundation
 
 extension Notification.Name {
-    static let providerAccountSnapshotChanged = Notification.Name("wiki.qaq.apelin.providerAccountSnapshotChanged")
+    static let providerAccountSnapshotChanged = Notification.Name("com.xyzl.apelin.test.providerAccountSnapshotChanged")
 }
 
 /// 最近一次成功列出的服务商快照。数据只含 AgentAccount 的展示字段，绝不含 OAuth 或 API 凭据。

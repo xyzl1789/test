@@ -10,7 +10,7 @@ import Foundation
 func checkFileBrowserPolicy() throws {
     let work = try temporaryFolder("policy")
     defer { try? FileManager.default.removeItem(at: work) }
-    let data = work.appendingPathComponent("Documents/wiki.qaq.apelin", isDirectory: true)
+    let data = work.appendingPathComponent("Documents/com.xyzl.apelin.test", isDirectory: true)
     let projects = data.appendingPathComponent("Projects", isDirectory: true)
     let project = projects.appendingPathComponent("Demo", isDirectory: true)
     let sources = project.appendingPathComponent("Sources", isDirectory: true)
@@ -39,7 +39,7 @@ func checkFileBrowserPolicy() throws {
     // payload is here, not in the data folder, whose folder is only a record.
     let bootstrap = work.appendingPathComponent("jbroot", isDirectory: true)
     let toolchainPayload = bootstrap.appendingPathComponent("usr/lib/apelin/toolchains/clt-15.3", isDirectory: true)
-    let sharePayload = bootstrap.appendingPathComponent("usr/share/apelin", isDirectory: true)
+    let sharePayload = bootstrap.appendingPathComponent("usr/share/apelin-test", isDirectory: true)
     for folder in [toolchainPayload, sharePayload] {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }

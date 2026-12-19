@@ -9,7 +9,7 @@ final class PluginExecutorConnection: @unchecked Sendable {
     private let peer: AppProcessKernelSnapshot
     private let stateLock = NSLock()
     private let writeLock = NSLock()
-    private let outgoing = DispatchQueue(label: "com.xyzl.apelin.plugins.executor.write")
+    private let outgoing = DispatchQueue(label: "com.xyzl.apelin.test.plugins.executor.write")
     private var invalid = false
     private var ready = false
     private var jobs: [UUID: PluginExecutorJob] = [:]

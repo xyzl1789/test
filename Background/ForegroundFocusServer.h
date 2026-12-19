@@ -54,7 +54,7 @@ static void APFStartFocusServer(void) {
     struct sockaddr_un address = {0};
     address.sun_family = AF_UNIX;
     int length = snprintf(address.sun_path, sizeof(address.sun_path),
-                          "%s/com.xyzl.apelin.focus.%d.sock", cache, getpid());
+                          "%s/com.xyzl.aplt.focus.%d.sock", cache, getpid());
     if (length <= 0 || (size_t)length >= sizeof(address.sun_path)) return;
     address.sun_len = sizeof(address);
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);

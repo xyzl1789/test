@@ -5,12 +5,12 @@ import notify
 /// 查看会话的短租约，只用于通知静默，不授予任何操作权限，也不落盘。
 /// App 发布会话身份；SpringBoard 的独立状态才决定它是否真实可见。
 public enum ViewedConversation {
-    public static let foregroundName = "com.xyzl.apelin.foreground.status"
+    public static let foregroundName = "com.xyzl.apelin.test.foreground.status"
     public static let leaseSeconds: UInt32 = 12
 
     public static func channelName(session: String) -> String? {
         guard let id = UUID(uuidString: session) else { return nil }
-        return "com.xyzl.apelin.viewed." + id.uuidString.lowercased()
+        return "com.xyzl.apelin.test.viewed." + id.uuidString.lowercased()
     }
 
     /// 高 32 位为发布进程，低 32 位为单调时钟秒数；零表示不在查看。

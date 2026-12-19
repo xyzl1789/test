@@ -2,7 +2,7 @@ import ApelinProtocol
 import Foundation
 
 extension Notification.Name {
-    static let enabledModelsChanged = Notification.Name("wiki.qaq.apelin.enabledModelsChanged")
+    static let enabledModelsChanged = Notification.Name("com.xyzl.apelin.test.enabledModelsChanged")
 }
 
 /// 模型偏好按实际账号保存；首账号沿用旧键，不复制到额外账号。

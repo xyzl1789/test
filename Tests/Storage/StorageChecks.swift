@@ -11,7 +11,7 @@ import Foundation
 ///
 /// Device: `bash Scripts/test-storage.sh --device <tool.entitlements>`.
 /// The walk and the removal are the code the host runs, so the folders here
-/// are made to look exactly like the ones under `~/Documents/wiki.qaq.apelin`.
+/// are made to look exactly like the ones under `~/Documents/com.xyzl.apelin.test`.
 
 private var checks = 0
 

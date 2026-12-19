@@ -59,7 +59,7 @@ actor PetHUDSessionSupervisor {
     private let executable: String
     private let daemon: String
     private let home: String
-    private let io = DispatchQueue(label: "com.xyzl.apelin.pet-session")
+    private let io = DispatchQueue(label: "com.xyzl.apelin.test.pet-session")
     private var configuration = Configuration()
     private var canSave = true
     private var model = PetHUDLifecycle()
@@ -103,8 +103,8 @@ actor PetHUDSessionSupervisor {
 
     init(installRoot: String, ownPath: String, home: String, state: URL, registry: TaskRegistry) {
         let prefix = installRoot == "/" ? "" : installRoot
-        executable = prefix + "/Applications/Apelin.app/Apelin"
-        plugins = PetPluginClient(home: home, executable: prefix + "/Applications/Apelin.app/Apelin", daemon: ownPath)
+        executable = prefix + "/Applications/ApelinTest.app/Apelin"
+        plugins = PetPluginClient(home: home, executable: prefix + "/Applications/ApelinTest.app/Apelin", daemon: ownPath)
         daemon = ownPath
         self.home = home
         self.registry = registry

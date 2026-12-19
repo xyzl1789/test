@@ -345,7 +345,7 @@ final class XcodeProjectTests: XCTestCase {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         try FileManager.default.createDirectory(
-            at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"),
+            at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"),
             withIntermediateDirectories: true,
         )
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))

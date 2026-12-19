@@ -219,7 +219,7 @@ class PetBoundary(unittest.TestCase):
         prefs = read("Apelin/PetHUD/LPSettings.m")
         self.assertIn("CFGetTypeID(value) == CFBooleanGetTypeID()", prefs)
         self.assertNotIn("pet-hud-desired.json", overlay)
-        self.assertIn('isEqualToString:@"apelin"', prefs)
+        self.assertIn('isEqualToString:@"com.xyzl.apelin.test.link"', prefs)
         self.assertIn('initWithUUIDString:session', prefs)
 
     def test_hud_startup_failures_have_filtered_diagnostics_without_private_data(self):
@@ -227,9 +227,9 @@ class PetBoundary(unittest.TestCase):
         overlay = read("Apelin/PetHUD/LPOverlay.m")
         window = read("Apelin/PetHUD/LPPetWindow.m")
         for marker in (
-            'Logger(subsystem: "wiki.qaq.apelin", category: "PetHUD")',
+            'Logger(subsystem: "com.xyzl.apelin.test", category: "PetHUD")',
             'startupLog.error("HUD startup failed: authenticated control endpoint could not start")',
-            'os_log_create("wiki.qaq.apelin", "PetHUD")',
+            'os_log_create("com.xyzl.apelin.test", "PetHUD")',
             "桌宠窗口等待状态未满足", "桌宠 UIKit 初始化失败", "桌宠窗口初始化未完成",
             "桌宠窗口已建但可执行文件观察器启动失败", "桌宠首帧布局失败",
             'gWindowDiagnostic = !placed ? @"桌宠窗口布局失败" : @"系统窗口显示上下文不可用"',

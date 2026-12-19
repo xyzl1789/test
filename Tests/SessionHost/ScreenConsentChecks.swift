@@ -297,7 +297,7 @@ func screenConsentChecks(scratch: URL, scratchPath: String) async {
         await sessions.setAsksBeforeScreen(false, session: entry.sessionID)
         let off = await AgentScreenRules.authorizeToolExtension(extensionRead, caller: caller, registry: registry)
         check(off == nil, "\(mode)：关闭屏幕询问不额外要求屏幕批准")
-        changed.arguments = .object(["target_id": .string("wiki.qaq.apelin")])
+        changed.arguments = .object(["target_id": .string("com.xyzl.apelin.test")])
         let hostApp = await AgentScreenRules.authorizeToolExtension(changed, caller: caller, registry: registry)
         check(hostApp != nil, "\(mode)：即使关闭询问也拒绝通过插件读取宿主界面")
     }

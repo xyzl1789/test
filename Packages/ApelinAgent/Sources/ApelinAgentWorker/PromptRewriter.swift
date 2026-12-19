@@ -19,12 +19,12 @@ enum PromptRewriter {
     static let instructionsFileName = "PromptOptimization.md"
 
     /// The instructions as they stand now: the reader's copy in
-    /// `~/Documents/wiki.qaq.apelin/` first, then the one the package puts in
-    /// `usr/share/apelin/`. A missing or emptied file is passed over, so a copy
+    /// `~/Documents/com.xyzl.apelin.test/` first, then the one the package puts in
+    /// `usr/share/apelin-test/`. A missing or emptied file is passed over, so a copy
     /// cleared by accident falls back to the shipped words instead of failing.
     static func instructions(home: URL, installRoot: String) throws -> String {
         let shipped = URL(fileURLWithPath: installRoot, isDirectory: true)
-            .appendingPathComponent("usr/share/apelin", isDirectory: true)
+            .appendingPathComponent("usr/share/apelin-test", isDirectory: true)
             .appendingPathComponent(instructionsFileName)
         let mine = ApelinDataRoot(home: home).url.appendingPathComponent(instructionsFileName)
         for url in [mine, shipped] {

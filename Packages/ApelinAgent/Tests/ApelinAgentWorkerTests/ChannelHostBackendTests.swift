@@ -101,7 +101,7 @@ struct Fixture {
         HostCallContext(sessionID: backend.sessionID, project: project, toolCallID: "call-1", approval: approval)
     }
 
-    /// Stands in for `~/Documents/wiki.qaq.apelin`: the project's parent.
+    /// Stands in for `~/Documents/com.xyzl.apelin.test`: the project's parent.
     var dataFolder: URL {
         projectURL.deletingLastPathComponent()
     }
@@ -814,7 +814,7 @@ struct ChannelHostBackendTests {
             ("artifact", ApelinCore.JSONValue(encoding: ApelinProtocol.BuildArtifact(
                 artifactID: "art-1", digest: "sha256:ab", packageID: "wiki.qaq.hello", version: "0.0.1",
                 buildID: "B-7", bootstrap: "rootless", packagingDigest: "sha256:cd",
-                path: "/var/mobile/Documents/wiki.qaq.apelin/Builds/p/B-7/wiki.qaq.hello_0.0.1_iphoneos-arm64.deb", projectID: "p",
+                path: "/var/mobile/Documents/com.xyzl.apelin.test/Builds/p/B-7/wiki.qaq.hello_0.0.1_iphoneos-arm64.deb", projectID: "p",
             ))),
             stateEvent(.succeeded),
         ]))

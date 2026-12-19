@@ -53,7 +53,7 @@ public struct UsageRecord: Codable, Sendable, Equatable {
 /// 用量写入门面。旧 JSONL 仅作为一次性导入源，之后只写事务账本。
 public struct UsageRecorder {
     public let root: URL
-    private static let log = Logger(subsystem: "wiki.qaq.apelin", category: "用量账本")
+    private static let log = Logger(subsystem: "com.xyzl.apelin.test", category: "用量账本")
 
     /// 旧文件位置不变，升级时保留原件，不再裁剪或追加。
     public static func file(in dataRootURL: URL) -> URL {

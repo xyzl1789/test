@@ -12,7 +12,7 @@ import os
 /// 接口是从官方客户端逆向来的私有接口，凭据与响应正文都只留在 worker 内，
 /// 只有一句句中文结论（CheckInDetail）穿过协议线给界面。
 enum GrowthCenter {
-    private static let logger = Logger(subsystem: "wiki.qaq.apelin", category: "CheckIn")
+    private static let logger = Logger(subsystem: "com.xyzl.apelin.test", category: "CheckIn")
     private static let base = "/v2/activity/growth"
 
     /// 一次成长中心的结果：明细 + 新增积分。

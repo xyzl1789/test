@@ -132,17 +132,17 @@ public enum AgentConversations {
     public static let openedEventKind = "conversationOpened"
 }
 
-/// Links the app opens (`apelin://`), which an agent hands the user beside
+/// Links the app opens (`com.xyzl.apelin.test.link://`), which an agent hands the user beside
 /// a conversation or project it opened or points to.
 public enum ApelinLink {
-    public static let scheme = "apelin"
+    public static let scheme = "com.xyzl.apelin.test.link"
 
-    /// `apelin://conversation/<session ID>`: that conversation, its project selected.
+    /// `com.xyzl.apelin.test.link://conversation/<session ID>`: that conversation, its project selected.
     public static func conversation(_ sessionID: String) -> String {
         "\(scheme)://conversation/\(sessionID)"
     }
 
-    /// `apelin://project/<projectID>`: that project.
+    /// `com.xyzl.apelin.test.link://project/<projectID>`: that project.
     public static func project(_ projectID: String) -> String {
         "\(scheme)://project/\(projectID)"
     }

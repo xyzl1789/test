@@ -65,7 +65,7 @@ enum FileBrowserProtectedRecord: Equatable {
     /// `Environment/`, and the `inbox` the environment tasks stage into.
     case environment
     /// Apelin's own installed parts: the extensions and agent tools under
-    /// `usr/share/apelin`, the runtime under `usr/libexec/apelin`.
+    /// `usr/share/apelin-test`, the runtime under `usr/libexec/apelin-test`.
     case applicationPayload
     case chats
     case sessions
@@ -124,7 +124,7 @@ struct FileBrowserPolicy: Equatable {
     /// A project's description, at the root of every project folder.
     static let projectManifestName = "apelin-project.json"
 
-    /// `~/Documents/wiki.qaq.apelin`, as `DataFolder.app` answers it.
+    /// `~/Documents/com.xyzl.apelin.test`, as `DataFolder.app` answers it.
     let dataFolder: URL?
     /// `Projects/` inside it.
     let projects: URL?
@@ -164,13 +164,13 @@ struct FileBrowserPolicy: Equatable {
     /// page that manages it. Read at run time off the root the app's own path
     /// carries: the toolchains' payload is under `usr/lib/apelin/toolchains`
     /// (the catalog under the data folder is only the record), and the app's
-    /// own parts under `usr/share/apelin` and `usr/libexec/apelin`.
+    /// own parts under `usr/share/apelin-test` and `usr/libexec/apelin-test`.
     private static func installedRoots(bootstrapRoot: String?) -> [FileBrowserRoot] {
         guard let bootstrapRoot else { return [] }
         let spelled = [
             (bootstrapRoot + "/usr/lib/apelin/toolchains", FileBrowserProtectedRecord.toolchains),
-            (bootstrapRoot + "/usr/share/apelin", .applicationPayload),
-            (bootstrapRoot + "/usr/libexec/apelin", .applicationPayload)
+            (bootstrapRoot + "/usr/share/apelin-test", .applicationPayload),
+            (bootstrapRoot + "/usr/libexec/apelin-test", .applicationPayload)
         ]
         return spelled.compactMap { path, record in
             var metadata = stat()

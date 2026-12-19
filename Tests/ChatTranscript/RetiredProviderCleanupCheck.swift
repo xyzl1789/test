@@ -22,7 +22,7 @@ enum Preferences {
 
 /// 验证退役服务商清理只影响旧服务商的数据，并优先保留旧格式中的通用 composer 偏好。
 func checkRetiredProviderCleanup() {
-    let suite = "wiki.qaq.apelin.test.retired-provider-\(UUID().uuidString)"
+    let suite = "com.xyzl.apelin.test.retired-provider-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
 

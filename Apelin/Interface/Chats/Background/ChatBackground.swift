@@ -40,7 +40,7 @@ enum ChatBackground: Equatable {
     // MARK: - 存储
 
     /// 设置改变后聊天页重新加载它画的东西。
-    static let changed = Notification.Name("wiki.qaq.apelin.chatBackgroundChanged")
+    static let changed = Notification.Name("com.xyzl.apelin.test.chatBackgroundChanged")
 
     private static let choiceKey = "chat.background"
     private static let opacityKey = "chat.backgroundOpacity"

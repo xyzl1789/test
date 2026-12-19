@@ -11,7 +11,7 @@ enum ShareInbox {
     }
 
     private static var directory: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.wiki.qaq.apelin")?
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.xyzl.apelin.test")?
             .appendingPathComponent("ShareInbox", isDirectory: true)
     }
 

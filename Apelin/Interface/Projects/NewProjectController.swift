@@ -386,5 +386,5 @@ final class NewProjectController: TableController, UITextFieldDelegate {
 }
 
 extension Notification.Name {
-    static let apelinProjectsChanged = Notification.Name("wiki.qaq.apelin.projectsChanged")
+    static let apelinProjectsChanged = Notification.Name("com.xyzl.apelin.test.projectsChanged")
 }

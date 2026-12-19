@@ -101,8 +101,8 @@ final class ChatWidgetPublisher {
     private var hiddenPinnedCompletions: Set<String> = []
     private var noticeQueue = ChatActivityResultQueue()
     private var noticeExpiryTask: Task<Void, Never>?
-    private let writer = DispatchQueue(label: "wiki.qaq.apelin.widgets.writer", qos: .utility)
-    private let log = Logger(subsystem: "wiki.qaq.apelin", category: "widgets")
+    private let writer = DispatchQueue(label: "com.xyzl.apelin.test.widgets.writer", qos: .utility)
+    private let log = Logger(subsystem: "com.xyzl.apelin.test", category: "widgets")
 
     /// 流式更新的最小间隔；不适用于会话切换。
     private static let streamInterval: Duration = .seconds(1)

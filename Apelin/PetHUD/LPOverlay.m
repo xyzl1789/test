@@ -131,7 +131,7 @@ static NSString *LPCAOption(const char *name) {
 static os_log_t LPPetHUDLog(void) {
     static os_log_t log;
     static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ log = os_log_create("wiki.qaq.apelin", "PetHUD"); });
+    dispatch_once(&onceToken, ^{ log = os_log_create("com.xyzl.apelin.test", "PetHUD"); });
     return log;
 }
 
@@ -286,21 +286,21 @@ static LPGeometry ComputePetGeometry(LPSettings s, UIInterfaceOrientation orient
 
     __weak LPOverlay *weakOwner = self;
     _observingAppearance = notify_register_dispatch(
-        "com.xyzl.apelin/pet-appearance-changed", &_appearanceToken,
+        "com.xyzl.apelin.test/pet-appearance-changed", &_appearanceToken,
         dispatch_get_main_queue(), ^(int token) {
             (void)token;
             [weakOwner reloadAppearance];
         }) == NOTIFY_STATUS_OK;
 
     _observingState = notify_register_dispatch(
-        "com.xyzl.apelin/pet-state-changed", &_stateToken,
+        "com.xyzl.apelin.test/pet-state-changed", &_stateToken,
         dispatch_get_main_queue(), ^(int token) {
             (void)token;
             [weakOwner refreshState];
         }) == NOTIFY_STATUS_OK;
 
     _observingPlugin = notify_register_dispatch(
-        "com.xyzl.apelin.plugins.pet-actions", &_pluginToken,
+        "com.xyzl.apelin.test.plugins.pet-actions", &_pluginToken,
         dispatch_get_main_queue(), ^(int token) {
             (void)token;
             [weakOwner refreshState];
@@ -413,7 +413,7 @@ static LPGeometry ComputePetGeometry(LPSettings s, UIInterfaceOrientation orient
 - (void)wireContextMenuActions {
     __weak LPOverlay *weakSelf = self;
     _contextMenu.onOpenApp = ^{
-        LPOpenDeepLink(@"apelin://");
+        LPOpenDeepLink(@"com.xyzl.apelin.test.link://");
     };
     _contextMenu.onDispatchAction = ^(NSString *actionID) {
         LPOverlay *s = weakSelf;
@@ -469,7 +469,7 @@ static LPGeometry ComputePetGeometry(LPSettings s, UIInterfaceOrientation orient
     _contextMenu.onSwitchPassThrough = nil;
     _contextMenu.onOpenSettings = ^{
         // 设置路由接入前回到主应用，不发送一个不存在的深链。
-        LPOpenDeepLink(@"apelin://");
+        LPOpenDeepLink(@"com.xyzl.apelin.test.link://");
     };
     _contextMenu.onQuitHUD = ^{
         LPOverlay *s = weakSelf;
@@ -916,8 +916,8 @@ static LPGeometry ComputePetGeometry(LPSettings s, UIInterfaceOrientation orient
     if (tapAction == LPTapOpenLuros) {
         if (_currentFocusID.length) {
             NSString *escaped = [_currentFocusID stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet] ?: _currentFocusID;
-            LPOpenDeepLink([NSString stringWithFormat:@"apelin://conversation/%@", escaped]);
-        } else LPOpenDeepLink(@"apelin://");
+            LPOpenDeepLink([NSString stringWithFormat:@"com.xyzl.apelin.test.link://conversation/%@", escaped]);
+        } else LPOpenDeepLink(@"com.xyzl.apelin.test.link://");
         [_petWindow celebrate]; return;
     }
     if (tapAction == LPTapToggleDock) {

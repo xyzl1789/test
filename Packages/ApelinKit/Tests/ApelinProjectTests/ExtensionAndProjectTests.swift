@@ -72,7 +72,7 @@ final class ExtensionAndProjectTests: XCTestCase {
                 let scratch = try scratchDirectory()
                 defer { try? FileManager.default.removeItem(at: scratch) }
                 let home = scratch.appendingPathComponent("home")
-                try FileManager.default.createDirectory(at: home.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(at: home.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
                 let store = ProjectStore(dataFolder: DataFolder(home: home.path))
                 let projectID = "00000000-0000-4000-8000-000000000001"
                 let name = "Sample \(template.id)"
@@ -160,7 +160,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testCreationRules() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let template = "wiki.qaq.apelin.dev.tweak/objc-hook"
@@ -191,7 +191,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testAnAppTemplateMakesAnIPA() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let template = "wiki.qaq.apelin.dev.app/uikit-swift"
@@ -234,7 +234,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testTheDeploymentTargetGoesDownTo15() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let template = "wiki.qaq.apelin.dev.tweak/objc-hook"
@@ -269,7 +269,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testSwiftProjectsTargetIOS16OrLater() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let check = ProjectCheck(store: store, catalog: catalog, registry: sampleRegistry())
@@ -298,7 +298,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testTheProductIsNamedAfterTheProject() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let template = "wiki.qaq.apelin.dev.tweak/objc-hook"
@@ -319,7 +319,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testAnOlderToolchainBindsAnSDKItReads() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let template = "wiki.qaq.apelin.dev.tweak/objc-hook"
@@ -360,7 +360,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testACandidateBindingIsCheckedBeforeASwitch() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let toolchain = RegisteredToolchain(id: "clt-16.4", digest: "sha256:" + String(repeating: "1", count: 64), version: "16.4", path: "/nonexistent", components: ["c-family"], newestSDK: "18.5")
@@ -392,7 +392,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testSwiftProjectsAreWarnedAboutTheirSDK() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let sdkRoot = scratch.appendingPathComponent("iPhoneOS18.5.sdk")
@@ -415,7 +415,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testTheCheckSaysWhyNothingBuildsOnRoothideBootstrap() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let created = try store.create(templateID: "wiki.qaq.apelin.dev.tweak/objc-hook", name: "Signed", values: [:], catalog: catalog, registry: sampleRegistry())
@@ -438,7 +438,7 @@ final class ExtensionAndProjectTests: XCTestCase {
     func testProjectCheck() throws {
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/wiki.qaq.apelin"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("Documents/com.xyzl.apelin.test"), withIntermediateDirectories: true)
         let store = ProjectStore(dataFolder: DataFolder(home: scratch.path))
         let catalog = ExtensionCatalog(directory: Repository.extensions)
         let created = try store.create(templateID: "wiki.qaq.apelin.dev.tweak/objc-hook", name: "Checked", values: [:], catalog: catalog, registry: sampleRegistry())

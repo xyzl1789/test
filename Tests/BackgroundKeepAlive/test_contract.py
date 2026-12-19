@@ -227,7 +227,7 @@ class KeepAliveContract(unittest.TestCase):
         import plistlib
         plist = plistlib.loads((ROOT / "Background/ApelinForeground.plist").read_bytes())
         self.assertEqual(plist, {"Filter": {"Bundles": ["com.apple.springboard"]}})
-        self.assertIn('APFBundle = @"wiki.qaq.apelin"', self.module)
+        self.assertIn('APFBundle = @"com.xyzl.apelin.test"', self.module)
         self.assertNotIn('hook(objc_getClass("UIMutableApplicationSceneSettings")', self.module)
 
     def test_scene_calls_original_without_losing_callbacks(self):
@@ -452,9 +452,9 @@ print("通过：24组当前会话、其他会话、不可见、未知会话的�
         packager = source("Scripts/package-deb.sh")
         self.assertIn("ForegroundSource", packager)
         self.assertIn("ApelinForeground.m ForegroundFocusServer.h ApelinForeground.plist build.sh README.md LICENSE", packager)
-        self.assertIn("usr/share/apelin/ForegroundSource/ForegroundFocusServer.h", packager)
-        self.assertIn('ldid -S -Cadhoc "$foreground_dir/ApelinForeground.dylib"', packager)
-        self.assertIn('lipo -archs "$foreground_dir/ApelinForeground.dylib"', packager)
+        self.assertIn("usr/share/apelin-test/ForegroundSource/ForegroundFocusServer.h", packager)
+        self.assertIn('ldid -S -Cadhoc "$foreground_dir/ApelinTestForeground.dylib"', packager)
+        self.assertIn('lipo -archs "$foreground_dir/ApelinTestForeground.dylib"', packager)
         self.assertIn("Background/build.sh", source("Makefile"))
         self.assertIn("ApelinForeground-LICENSE.txt", packager)
         self.assertIn("SceneCheck.m", source("Makefile"))

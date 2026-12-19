@@ -2,7 +2,7 @@ import ApelinProtocol
 import Foundation
 
 extension Notification.Name {
-    static let accountNamesChanged = Notification.Name("wiki.qaq.apelin.accountNamesChanged")
+    static let accountNamesChanged = Notification.Name("com.xyzl.apelin.test.accountNamesChanged")
 }
 
 /// 偏好键保留首账号的旧 wire 名称，额外账号使用自己的凭据标识。

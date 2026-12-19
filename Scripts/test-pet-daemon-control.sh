@@ -9,7 +9,7 @@ if [[ "${1:-}" == --run-fixtures ]]; then
     : "${APELIN_PROJECT_ROOT:?}"
     for arch in arm64 arm64e; do
         for fixture in identity server; do
-            (cd "${work:?}/$arch/$fixture" && "${APELIN_PROJECT_ROOT:?}/${work:?}/$arch/$fixture/install/usr/libexec/apelind")
+            (cd "${work:?}/$arch/$fixture" && "${APELIN_PROJECT_ROOT:?}/${work:?}/$arch/$fixture/install/usr/libexec/apelind-test")
         done
     done
     exit 0
@@ -31,7 +31,7 @@ for arch in arm64 arm64e; do
     flags=(-arch "$arch" -O2 -g -Wall -Wextra -Werror -Wframe-larger-than=16384
         -IShared/ProcessIdentity -IShared/PetControl -IApelin/PetHUD)
     "${compiler[@]}" "${flags[@]}" Shared/ProcessIdentity/ProcessIdentity.c Shared/PetControl/PetControl.c \
-        Tests/PetHUDLifecycle/host_peer_identity.c -o "${work:?}/$arch/identity/install/usr/libexec/apelind"
+        Tests/PetHUDLifecycle/host_peer_identity.c -o "${work:?}/$arch/identity/install/usr/libexec/apelind-test"
     "${compiler[@]}" "${flags[@]}" -fobjc-arc -fmodules \
         -include Tests/PetHUDLifecycle/control_server_dependencies.h -c Apelin/PetHUD/LPControl.m \
         -o "${work:?}/$arch/test-control.o"
@@ -43,10 +43,10 @@ for arch in arm64 arm64e; do
         Shared/ProcessIdentity/ProcessIdentity.c Shared/PetControl/PetControl.c \
         "${sources[@]}" Tests/PetHUDLifecycle/host_control_server.m "${work:?}/$arch/test-control.o" \
         -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics \
-        -framework CoreText -framework ImageIO -o "${work:?}/$arch/server/install/usr/libexec/apelind"
+        -framework CoreText -framework ImageIO -o "${work:?}/$arch/server/install/usr/libexec/apelind-test"
     if [[ "${1:-}" == --device ]]; then
         for fixture in identity server; do
-            ldid -STests/PetHUDLifecycle/Tool.entitlements "${work:?}/$arch/$fixture/install/usr/libexec/apelind"
+            ldid -STests/PetHUDLifecycle/Tool.entitlements "${work:?}/$arch/$fixture/install/usr/libexec/apelind-test"
         done
     fi
     printf '架构 %s 的跨 UID 生产身份和异步服务器严格编译链接通过。\n' "$arch"

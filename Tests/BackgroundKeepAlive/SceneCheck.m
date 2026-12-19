@@ -12,7 +12,7 @@ static uint32_t APFCaptureState(int token, uint64_t state) {
     return NOTIFY_STATUS_OK;
 }
 static uint32_t APFCapturePost(const char *name) {
-    NSCAssert(strcmp(name, "com.xyzl.apelin.foreground.status") == 0, @"只能发布可见性回报");
+    NSCAssert(strcmp(name, "com.xyzl.apelin.test.foreground.status") == 0, @"只能发布可见性回报");
     APFStatusPosts++;
     return NOTIFY_STATUS_OK;
 }

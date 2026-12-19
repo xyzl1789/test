@@ -471,7 +471,7 @@ final class ChatRuntime {
         return !opening.isEmpty
     }
 
-    /// Lists and follows a session an `apelin://` link named that had no
+    /// Lists and follows a session an `com.xyzl.apelin.test.link://` link named that had no
     /// row (`ChatLinkTarget`), and returns its row.
     func adoptLinked(_ record: ChatRecord) -> ChatSummary? {
         guard !records.values.contains(where: { $0.sessionID == record.sessionID }) else { return nil }
