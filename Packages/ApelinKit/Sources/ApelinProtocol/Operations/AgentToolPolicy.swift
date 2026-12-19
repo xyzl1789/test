@@ -26,6 +26,7 @@ public struct AgentToolPolicy: Codable, Sendable, Hashable {
         case scopes
     }
 
+    // persisted-read: 缺 scopes 的旧数据按默认读，坏条目不丢弃
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tool = try container.decode(String.self, forKey: .tool)

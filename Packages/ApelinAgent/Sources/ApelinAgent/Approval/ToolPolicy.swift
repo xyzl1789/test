@@ -52,6 +52,7 @@ public struct ToolPolicyRule: Sendable, Hashable, Codable {
     }
 
     /// 缺 `scopes` 的 JSON 读作空作用域（整个项目），不抛错。
+    // persisted-read: 只给旧数据缺的 scopes 一个默认值，坏条目不会被丢弃
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tool = try container.decode(String.self, forKey: .tool)

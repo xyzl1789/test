@@ -1,3 +1,4 @@
+import ApelinCore
 import ApelinProtocol
 import Foundation
 
@@ -30,20 +31,36 @@ enum AgentPermissions {
     /// 工具权限（设置 ▸ 权限模式 ▸ 工具权限）：每个工具的总是允许 / 每次询问 /
     /// 禁止，以及「总是允许」的路径作用域。以 JSON 存在设置里，随会话的 open
     /// 与每条消息下发给 agent；空表示全部按默认的每次询问。
-    static var toolPolicies: [AgentToolPolicy] {
+    ///
+    /// Tab 上一条读不出来的规则留在表里，下次写回原样带回：用 `PreservedList`，
+    /// 不把一个坏条目变成整表清空。
+    private static var toolPolicyStorage: PreservedList<AgentToolPolicy> {
         get {
-            guard let data = UserDefaults.standard.data(forKey: "agent.toolPolicies"),
-                  let rules = try? JSONDecoder().decode([AgentToolPolicy].self, from: data)
-            else { return [] }
-            return rules
+            guard let data = UserDefaults.standard.data(forKey: "agent.toolPolicies") else {
+                // persisted-read: 从没保存过，空表不会覆盖任何东西
+                return PreservedList()
+            }
+            if let list = try? JSONDecoder().decode(PreservedList<AgentToolPolicy>.self, from: data) {
+                return list
+            }
+            // persisted-read: 整个文件读不出来时原样留在设置里，不写回空表
+            return PreservedList()
         }
         set {
-            guard !newValue.isEmpty else {
+            guard let data = try? JSONEncoder().encode(newValue) else { return }
+            UserDefaults.standard.set(data, forKey: "agent.toolPolicies")
+        }
+    }
+
+    static var toolPolicies: [AgentToolPolicy] {
+        get { toolPolicyStorage.items }
+        set {
+            let unreadable = toolPolicyStorage.unreadable
+            if newValue.isEmpty, unreadable.isEmpty {
                 UserDefaults.standard.removeObject(forKey: "agent.toolPolicies")
                 return
             }
-            guard let data = try? JSONEncoder().encode(newValue) else { return }
-            UserDefaults.standard.set(data, forKey: "agent.toolPolicies")
+            toolPolicyStorage = PreservedList(newValue, unreadable: unreadable)
         }
     }
 

@@ -41,11 +41,12 @@ public struct ApprovalPresets: Sendable, Hashable, Codable {
     }
 
     /// 旧的已保存 JSON 没有 `toolPolicies`：读作空列表，不抛错。
+    // persisted-read: 只有 toolPolicies 是新字段，其余三个字段照旧严格解码
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        readTools = try container.decodeIfPresent(Set<AgentToolName>.self, forKey: .readTools) ?? []
-        systemTools = try container.decodeIfPresent(Set<AgentToolName>.self, forKey: .systemTools) ?? []
-        commands = try container.decodeIfPresent([CommandPreset].self, forKey: .commands) ?? []
+        readTools = try container.decode(Set<AgentToolName>.self, forKey: .readTools)
+        systemTools = try container.decode(Set<AgentToolName>.self, forKey: .systemTools)
+        commands = try container.decode([CommandPreset].self, forKey: .commands)
         toolPolicies = try container.decodeIfPresent([ToolPolicyRule].self, forKey: .toolPolicies) ?? []
     }
 
