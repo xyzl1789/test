@@ -6,7 +6,7 @@
 
 static NSString *LPPreferencesDomain(void) { return NSBundle.mainBundle.bundleIdentifier; }
 static NSString *const LPAvatarKey = @"petHUD.avatarID";
-static NSString *const LPAppearanceNotification = @"com.xyzl.apelin/pet-appearance-changed";
+static NSString *const LPAppearanceNotification = @"com.xyzl.apelin.test/pet-appearance-changed";
 
 LPSettings LPDefaultSettings(void) {
     return (LPSettings){
@@ -233,7 +233,7 @@ BOOL LPSaveInteractive(BOOL interactive) { return LPSaveBoolean(CFSTR("petHUD.in
 void LPOpenDeepLink(NSString *urlString) {
     // 桌宠只能回到本应用；不把角色包或插件提供的 URL 当成任意系统动作。
     NSURLComponents *parts = [NSURLComponents componentsWithString:urlString];
-    if (![parts.scheme isEqualToString:@"apelin"] || parts.user || parts.password || parts.port ||
+    if (![parts.scheme isEqualToString:@"com.xyzl.apelin.test.link"] || parts.user || parts.password || parts.port ||
         parts.query.length || parts.fragment.length) return;
     if (![parts.host isEqualToString:@"conversation"] && parts.host.length) return;
     if ([parts.host isEqualToString:@"conversation"]) {

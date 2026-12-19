@@ -14,7 +14,7 @@ import os
 /// 日志、不回给 App——穿过协议线的只有结果行，失败原因是一枚枚举，由 App
 /// 翻成用户的语言。
 public enum CheckInService {
-    private static let logger = Logger(subsystem: "wiki.qaq.apelin", category: "CheckIn")
+    private static let logger = Logger(subsystem: "com.xyzl.apelin.test", category: "CheckIn")
     private static let timeoutSeconds = 20
     /// 一段应答的上限，越界即当作「服务端异常」。
     private static let maximumBodyBytes = 1 << 20

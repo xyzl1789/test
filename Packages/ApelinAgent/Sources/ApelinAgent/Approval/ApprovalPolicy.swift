@@ -17,11 +17,37 @@ public struct ApprovalPresets: Sendable, Hashable, Codable {
     /// shell_run follows `commands`, and package removal always asks.
     public var systemTools: Set<AgentToolName>
     public var commands: [CommandPreset]
+    /// 用户为单个工具设的权限策略（设置 ▸ 权限模式 ▸ 工具权限）：按工具名，
+    /// 后写的规则覆盖先写的；没有规则的工具维持原来的判定。空列表是默认。
+    public var toolPolicies: [ToolPolicyRule]
 
-    public init(readTools: Set<AgentToolName>, systemTools: Set<AgentToolName>, commands: [CommandPreset]) {
+    public init(
+        readTools: Set<AgentToolName>,
+        systemTools: Set<AgentToolName>,
+        commands: [CommandPreset],
+        toolPolicies: [ToolPolicyRule] = [],
+    ) {
         self.readTools = readTools
         self.systemTools = systemTools
         self.commands = commands
+        self.toolPolicies = toolPolicies
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case readTools
+        case systemTools
+        case commands
+        case toolPolicies
+    }
+
+    /// 旧的已保存 JSON 没有 `toolPolicies`：读作空列表，不抛错。
+    // persisted-read: 只有 toolPolicies 是新字段，其余三个字段照旧严格解码
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        readTools = try container.decode(Set<AgentToolName>.self, forKey: .readTools)
+        systemTools = try container.decode(Set<AgentToolName>.self, forKey: .systemTools)
+        commands = try container.decode([CommandPreset].self, forKey: .commands)
+        toolPolicies = try container.decodeIfPresent([ToolPolicyRule].self, forKey: .toolPolicies) ?? []
     }
 
     /// Every read tool except the screen, the UI tree and the web fetch
@@ -125,6 +151,10 @@ public struct InvocationFacts: Sendable, Hashable {
     /// For shell_run: its working directory, relative to the project root,
     /// which a preset's path arguments are read from.
     public var workingDirectory: String
+    /// For the file tools: the paths the call names, as they were given. A
+    /// user's tool policy limited to a path scope covers the call only when
+    /// every one of them canonicalises inside that scope (`ToolPolicyRule`).
+    public var paths: [String]?
     /// For shell_run: run as root (`root: true`).
     public var runsAsRoot: Bool
     /// For apelin_toolchain_setup: the release, resolved in Apple's catalog before
@@ -193,6 +223,7 @@ public struct InvocationFacts: Sendable, Hashable {
         sdkImport: SDKImportApproval? = nil,
         otherProject: OtherProjectApproval? = nil,
         runsAsRoot: Bool = false,
+        paths: [String]? = nil,
     ) {
         self.tool = tool
         self.pathCheck = pathCheck
@@ -206,6 +237,7 @@ public struct InvocationFacts: Sendable, Hashable {
         self.sdkImport = sdkImport
         self.otherProject = otherProject
         self.runsAsRoot = runsAsRoot
+        self.paths = paths
     }
 }
 
@@ -304,6 +336,12 @@ public struct ApprovalPolicy: Sendable, Hashable {
         if let write = facts.githubWrite {
             return .ask(reason: Self.githubWriteReason(write), detail: .githubWrite(write))
         }
+        // 用户为单个工具设的权限策略（设置 ▸ 权限模式 ▸ 工具权限）：强制必问
+        // 的清单已在上面判完，任何规则都不改变它们；这里先于模式分流，所以
+        // 「禁止」在每种模式都生效。
+        if let verdict = evaluateToolPolicy(facts, root: root) {
+            return verdict
+        }
         if mode != .confirm {
             return .allow(.relaxed)
         }
@@ -320,6 +358,39 @@ public struct ApprovalPolicy: Sendable, Hashable {
             )
         case let .local(tool):
             return evaluateConfirm(tool, facts: facts, root: root)
+        }
+    }
+
+    /// 用户为单个工具设的策略：`deny` 直接拒绝；`allow` 记下来源是新策略的
+    /// 证据，并且只有调用涉及的每个路径都落在作用域内才放行，越界退回询问；
+    /// `ask` 或没有规则时返回 nil，交给原来的判定。
+    private func evaluateToolPolicy(_ facts: InvocationFacts, root: ScopedRoot) -> GateVerdict? {
+        let name = Self.toolName(facts.tool)
+        guard let rule = presets.toolPolicies.last(where: { $0.matches(tool: name) }) else { return nil }
+        switch rule.policy {
+        case .ask:
+            return nil
+        case .deny:
+            return .deny("用户在设置里把 \(name) 设为「禁止」，因此这次调用被拒绝。可在设置 ▸ 权限模式 ▸ 工具权限中修改。")
+        case .allow:
+            guard rule.coversPaths(facts, root: root) else {
+                let scopes = rule.scopes.joined(separator: "、")
+                return .ask(
+                    reason: "这次调用涉及 \(name) 的路径作用域（\(scopes)）之外的路径，需要你逐次确认。",
+                    detail: .none,
+                )
+            }
+            return .allow(.preset(rule.evidenceName))
+        }
+    }
+
+    /// 规则里记的工具名：内置工具、MCP 工具与代理扩展工具都按调用实际用的
+    /// 名字，与其他工具名是同一套。
+    static func toolName(_ tool: InvocationFacts.Tool) -> String {
+        switch tool {
+        case let .local(name): name.rawValue
+        case let .mcp(name): name
+        case let .toolExtension(tool): tool.name
         }
     }
 

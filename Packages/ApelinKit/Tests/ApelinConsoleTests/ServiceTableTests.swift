@@ -384,7 +384,7 @@ final class ServiceTableTests: XCTestCase {
                 _ = try await $0.transferImport(TransferImportRequest(source: .file(Self.slot), fileName: "x.apesdk"), descriptors: [OwnedDescriptor(adopting: open("/dev/null", O_RDONLY))])
             }, descriptors: 1)
         case .toolHostOpen:
-            return Row(reply: ToolHostOpenResponse(sessionID: "s")) { _ = try await $0.toolHostOpen(id: "wiki.qaq.apelin.tools.disassembler") }
+            return Row(reply: ToolHostOpenResponse(sessionID: "s")) { _ = try await $0.toolHostOpen(id: "com.xyzl.apelin.test.tools.disassembler") }
         case .toolHostClose:
             return Row(reply: ack) { try await $0.toolHostClose(sessionID: "s") }
         case .toolHostCall:

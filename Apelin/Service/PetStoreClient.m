@@ -6,7 +6,7 @@
 
 static NSString *const PetStoreBase = @"https://raw.githubusercontent.com/1103945342/LurosPets/main/";
 static NSError *StoreError(NSString *message) {
-    return [NSError errorWithDomain:@"com.xyzl.apelin.pet-store" code:1 userInfo:@{NSLocalizedDescriptionKey: message}];
+    return [NSError errorWithDomain:@"com.xyzl.apelin.test.pet-store" code:1 userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 static BOOL Component(id value) {
     if (![value isKindOfClass:NSString.class] || ![value length] || [value length] > 128 ||

@@ -99,7 +99,7 @@ private final class LockScreenIcli: IcliSurface, @unchecked Sendable {
 
     func frontmostApp() -> [String: Any] {
         lock.withLock { events.append("front") }
-        return ["bundle_id": "wiki.qaq.apelin", "verified": false, "source": "springboard_query"]
+        return ["bundle_id": "com.xyzl.apelin.test", "verified": false, "source": "springboard_query"]
     }
 
     func lockState() -> [String: Any] {
@@ -671,7 +671,7 @@ final class DeviceUnlockTests: XCTestCase {
             installRoot: "/",
         )
         service.deviceUnlock = unlocker
-        let left = try await service.uiAction(.init(action: .press(button: "unlock"), refusedBundleIDs: ["wiki.qaq.apelin"]))
+        let left = try await service.uiAction(.init(action: .press(button: "unlock"), refusedBundleIDs: ["com.xyzl.apelin.test"]))
         // a device without a passcode: past the Lock Screen, and said so
         XCTAssertEqual(left, ApelinProtocol.UIActionResponse(locked: false, screenOff: false, unlockedBy: .lockScreen))
         do {

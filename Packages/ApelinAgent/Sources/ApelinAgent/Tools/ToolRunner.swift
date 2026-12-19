@@ -138,6 +138,16 @@ actor ToolRunner {
         policy.allowsUnlock
     }
 
+    /// 设置 ▸ 权限模式 ▸ 工具权限：随每条消息到达，下一个工具调用立即采用
+    /// 新规则。
+    func setToolPolicies(_ rules: [ToolPolicyRule]) {
+        policy.presets.toolPolicies = rules
+    }
+
+    var toolPolicies: [ToolPolicyRule] {
+        policy.presets.toolPolicies
+    }
+
     /// The composer's pill, sent with each prompt: a plan run is a hard
     /// sandbox, not a request of the model's. Write and system tools are
     /// denied here whatever the approval mode allows, so a plan answers

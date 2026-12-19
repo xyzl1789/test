@@ -8,7 +8,7 @@ final class ControlDirectoryTests: XCTestCase {
         for root in ["", "/var/containers/Bundle/Application/.jbroot-0102030405060700",
                      "/var/mobile/Containers/Shared/AppGroup/.jbroot-0102030405060700"] {
             let home = root + "/var/mobile"
-            let directory = home + "/.apln.501"
+            let directory = home + "/.aplt.501"
             let upstream = home + "/.l.501"
             XCTAssertEqual(ApelinControlDirectory.path(home: home), directory)
             XCTAssertNotEqual(PluginPaths.socketDirectory(home: home), upstream)

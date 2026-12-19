@@ -208,12 +208,12 @@ func installServiceChecks(scratchPath: String) async throws {
     chmod(root, 0o755)
     chmod(own, 0o775)
     check(
-        diagnosis().admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind", owner: me, mode: 0o775),
+        diagnosis().admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind-test", owner: me, mode: 0o775),
         "a group-writable executable is named",
     )
     chmod(own, 0o644)
     check(
-        diagnosis().admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind", owner: me, mode: 0o644),
+        diagnosis().admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind-test", owner: me, mode: 0o644),
         "an executable its owner cannot run is named",
     )
     chmod(own, 0o755)
@@ -221,7 +221,7 @@ func installServiceChecks(scratchPath: String) async throws {
         var rootOnly = diagnosis()
         rootOnly.trustedOwners = [0]
         check(
-            rootOnly.admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind", owner: me, mode: 0o755),
+            rootOnly.admissionRefusal() == .untrustedExecutable(path: canonicalRoot + "/usr/libexec/apelind-test", owner: me, mode: 0o755),
             "an executable not owned by root is named",
         )
     }
@@ -240,7 +240,7 @@ func installServiceChecks(scratchPath: String) async throws {
         .notInstalled, .unfinished(state: "half-configured"), .tooOld(version: "4.7.2"),
         .missing(path: "/var/jb/usr/libexec/irisind"), .notLoaded, .noAnswer,
         .untrustedFolder(path: "/var/jb/usr/libexec", owner: 501, mode: 0o775),
-        .untrustedExecutable(path: "/var/jb/usr/libexec/apelind", owner: 501, mode: 0o755),
+        .untrustedExecutable(path: "/var/jb/usr/libexec/apelind-test", owner: 501, mode: 0o755),
         .missingEntitlement("platform-application"), .refused, .unknown,
     ]
     for problem in problems {
@@ -264,7 +264,7 @@ func installServiceChecks(scratchPath: String) async throws {
     let state = URL(fileURLWithPath: base + "/state")
     let registry = TaskRegistry(directory: state.appendingPathComponent("tasks"))
     await registry.load()
-    let data = base + "/home/Documents/wiki.qaq.apelin"
+    let data = base + "/home/Documents/com.xyzl.apelin.test"
     try FileManager.default.createDirectory(atPath: data, withIntermediateDirectories: true)
     func bridge(
         _ service: InstallService,

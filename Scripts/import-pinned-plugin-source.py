@@ -291,7 +291,7 @@ final class PluginAgentTriggerInbox: @unchecked Sendable {
 }
 
 extension Notification.Name {
-    static let apelinPluginAgentTrigger = Notification.Name("com.xyzl.apelin.plugins.agent-trigger")
+    static let apelinPluginAgentTrigger = Notification.Name("com.xyzl.apelin.test.plugins.agent-trigger")
 }
 
 /// App-side persistent reverse-channel client.'''
@@ -345,10 +345,10 @@ def adapted(data, upstream, *, include_executor_patches=True, include_selected_p
     for before, after in TOKENS.items():
         text = re.sub(r"\b" + re.escape(before) + r"\b", after, text)
     # 仅进程资源命名隔离；默认官方商店 URL 与所有可见原文保持不变。
-    text = text.replace("com.fluoxetine.luros.plugins", "com.xyzl.apelin.plugins")
-    text = text.replace("/tmp/com.fluoxetine.luros.", "/tmp/com.xyzl.apelin.plugins.")
-    text = text.replace('UserDefaults(suiteName: "com.fluoxetine.luros")', 'UserDefaults(suiteName: "wiki.qaq.apelin")')
-    text = text.replace("/Applications/Luros.app/Luros", "/Applications/Apelin.app/Apelin")
+    text = text.replace("com.fluoxetine.luros.plugins", "com.xyzl.apelin.test.plugins")
+    text = text.replace("/tmp/com.fluoxetine.luros.", "/tmp/com.xyzl.apelin.test.plugins.")
+    text = text.replace('UserDefaults(suiteName: "com.fluoxetine.luros")', 'UserDefaults(suiteName: "com.xyzl.apelin.test")')
+    text = text.replace("/Applications/Luros.app/Luros", "/Applications/ApelinTest.app/Apelin")
     text = text.replace('"LUROS_PREFIX=', '"APELIN_PREFIX=')
     text = apply_integration_adaptations(text, upstream)
     # 本应用仍保留旧人工审核服务的同名本地类型；导入新运行时必须明确引用协议模型。

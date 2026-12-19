@@ -18,7 +18,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<!--
-	`apelin://conversation/<id>` and `apelin://project/<id>` open a
+	`com.xyzl.apelin.test.link://conversation/<id>` and `com.xyzl.apelin.test.link://project/<id>` open a
 	conversation or a project (Widgets/Shared/ApelinLink.swift): the widgets,
 	the Live Activity and links the agent writes use them. Live Activities are
 	requested by the app itself while a conversation works or waits.
@@ -29,10 +29,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>wiki.qaq.apelin.link</string>
+			<string>com.xyzl.apelin.test.link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>apelin</string>
+				<string>com.xyzl.apelin.test.link</string>
 			</array>
 		</dict>
 	</array>
@@ -68,7 +68,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>wiki.qaq.apelin.toolchain-package</string>
+				<string>com.xyzl.apelin.test.toolchain-package</string>
 			</array>
 		</dict>
 		<dict>
@@ -80,7 +80,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>wiki.qaq.apelin.sdk-package</string>
+				<string>com.xyzl.apelin.test.sdk-package</string>
 			</array>
 		</dict>
 		<dict>
@@ -92,7 +92,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>wiki.qaq.apelin.project-package</string>
+				<string>com.xyzl.apelin.test.project-package</string>
 			</array>
 		</dict>
 	</array>
@@ -100,7 +100,7 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>wiki.qaq.apelin.toolchain-package</string>
+			<string>com.xyzl.apelin.test.toolchain-package</string>
 			<key>UTTypeDescription</key>
 			<string>Apelin Toolchain</string>
 			<key>UTTypeConformsTo</key>
@@ -118,7 +118,7 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>wiki.qaq.apelin.sdk-package</string>
+			<string>com.xyzl.apelin.test.sdk-package</string>
 			<key>UTTypeDescription</key>
 			<string>Apelin SDK</string>
 			<key>UTTypeConformsTo</key>
@@ -136,7 +136,7 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>wiki.qaq.apelin.project-package</string>
+			<string>com.xyzl.apelin.test.project-package</string>
 			<key>UTTypeDescription</key>
 			<string>Apelin Project</string>
 			<key>UTTypeConformsTo</key>

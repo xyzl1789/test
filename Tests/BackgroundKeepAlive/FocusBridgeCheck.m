@@ -39,7 +39,7 @@ static int MockMachine(const char *name, void *old, size_t *size, void *newValue
     strcpy(old, model); *size = strlen(model) + 1; return 0;
 }
 static uint32_t MockRegister(const char *name, int *token) {
-    NSCAssert(strcmp(name, "com.xyzl.apelin.foreground.status") == 0, @"只读取状态通道");
+    NSCAssert(strcmp(name, "com.xyzl.apelin.test.foreground.status") == 0, @"只读取状态通道");
     *token = 7; return notificationFails ? NOTIFY_STATUS_FAILED : NOTIFY_STATUS_OK;
 }
 static uint32_t MockGet(int token, uint64_t *state) {
@@ -126,7 +126,7 @@ int main(void) {
                                stringByAppendingPathComponent:[@"focus-client-" stringByAppendingString:NSUUID.UUID.UUIDString]];
         NSString *bundle = [temporary stringByAppendingPathComponent:@"Apelin.app"];
         NSCAssert([NSFileManager.defaultManager createDirectoryAtPath:bundle withIntermediateDirectories:YES attributes:nil error:nil], @"无法创建隔离身份样本");
-        NSDictionary *identity = @{@"CFBundleIdentifier": @"wiki.qaq.apelin", @"CFBundleExecutable": @"Apelin"};
+        NSDictionary *identity = @{@"CFBundleIdentifier": @"com.xyzl.apelin.test", @"CFBundleExecutable": @"Apelin"};
         NSCAssert([identity writeToFile:[bundle stringByAppendingPathComponent:@"Info.plist"] atomically:YES], @"无法写入隔离身份样本");
         applicationPath = [bundle stringByAppendingPathComponent:@"Apelin"];
         NSString *valid = @"{\"version\":1,\"verified\":true,\"bundle_id\":\"com.apple.springboard\",\"pid\":4242}";

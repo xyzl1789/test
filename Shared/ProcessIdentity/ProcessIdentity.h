@@ -36,7 +36,7 @@ typedef struct {
 } APProcessSnapshotFields;
 
 // 后台展示源是另一个信任域：mobile 不读取 root 的 argv，也不能把 root 当作主应用。
-// 只接纳本安装目录 usr/libexec/apelind 的内核审计身份；安装根与中间目录须受 root 保护。
+// 只接纳本安装目录 usr/libexec/apelind-test 的内核审计身份；安装根与中间目录须受 root 保护。
 // installRoot 必须来自本端可信安装位置，不能取自报文。此身份只供封闭桌宠展示通道使用。
 // 该结构同样只在本机内存借用，不序列化、不持久化审计 token 或解析后的安装路径。
 typedef struct {

@@ -212,7 +212,7 @@ struct EnvironmentBackendTests {
         let opened = try await fixture.backend.conversationCreate(ConversationCreateToolRequest(context: fixture.context(), prompt: "Build it", target: byName))
         let open = try #require(fixture.host.requests(AgentOpenRequest.self).first)
         #expect(open.projectID == "far-id" && open.projectName == "Far")
-        #expect(opened.link == "apelin://conversation/child" && opened.projectLink == "apelin://project/far-id" && opened.project == "Far")
+        #expect(opened.link == "com.xyzl.apelin.test.link://conversation/child" && opened.projectLink == "com.xyzl.apelin.test.link://project/far-id" && opened.project == "Far")
         #expect(opened.projectID == "far-id" && !opened.isThisProject && opened.note == nil)
         fixture.host.on(.agentList, reply: AgentListResponse(sessions: []))
         _ = try await fixture.backend.conversationList(ConversationListToolRequest(context: fixture.context(), target: byName))

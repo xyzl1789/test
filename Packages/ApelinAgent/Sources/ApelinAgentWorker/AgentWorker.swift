@@ -16,7 +16,7 @@ import KWWKAI
 /// The session's events go to the host as the events of its `agent` task.
 public enum AgentWorker {
     /// Apelin's own keychain items, shared by nothing else.
-    public static let keychainAccessGroup = "wiki.qaq.apelin.agent"
+    public static let keychainAccessGroup = "com.xyzl.apelin.test.agent"
     public static let defaultCopilotModel = "claude-sonnet-5.5"
 
     /// Sign-ins and the accounts list, against the keychain the sessions read.
@@ -79,6 +79,10 @@ public enum AgentWorker {
                 }
                 if let unlock = prompt.allowsUnlock {
                     await session.setAllowsUnlock(unlock)
+                }
+                // 工具权限策略同样随消息到达：改完设置，下一个调用就采用。
+                if let policies = prompt.toolPolicies {
+                    await session.setToolPolicies(AgentWorker.presets(policies).toolPolicies)
                 }
                 if let runMode = prompt.runMode {
                     await session.setRunMode(runMode)
@@ -395,6 +399,18 @@ public enum AgentWorker {
         }
     }
 
+    /// 用户为单个工具设的权限策略，作为会话预设的一部分：没有规则时就是
+    /// 默认预设。
+    static func presets(_ policies: [AgentToolPolicy]?) -> ApprovalPresets {
+        var presets = ApprovalPresets.default
+        guard let policies else { return presets }
+        presets.toolPolicies = policies.compactMap { rule in
+            guard let policy = ApelinAgent.ToolPolicy(rawValue: rule.policy) else { return nil }
+            return ApelinAgent.ToolPolicyRule(tool: rule.tool, policy: policy, scopes: rule.scopes ?? [])
+        }
+        return presets
+    }
+
     static func serviceTier(_ wire: AgentServiceTier?) -> ServiceTier? {
         wire.flatMap { ServiceTier(rawValue: $0.rawValue) }
     }
@@ -539,6 +555,7 @@ actor WorkerState {
                     provider: AgentWorker.provider(open),
                     approval: ApprovalPolicy(
                         mode: AgentWorker.approvalMode(open.approvalMode),
+                        presets: AgentWorker.presets(open.toolPolicies),
                         asksBeforeScreen: ScreenConsent.asks(open.asksBeforeScreen),
                         allowsUnlock: ScreenConsent.allowsUnlock(open.allowsUnlock),
                     ),

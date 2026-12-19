@@ -10,13 +10,13 @@ def check():
     transport = (ROOT / 'Shared/PetControl/PetControl.c').read_text()
     for name in ['pet-hud.sock', 'pet-hud.lock']:
         assert name in shared and name in transport, name
-    assert 'token = ".apln"' in shared and objc.count('var/mobile/.apln.501') == 2
+    assert 'token = ".aplt"' in shared and objc.count('var/mobile/.aplt.501') == 2
     assert '".l"' not in shared and '/.l.' not in shared + objc
     paths = (ROOT / 'Packages/ApelinKit/Sources/ApelinProtocol/Operations/Plugins.swift').read_text().split('public enum PluginSettingType')[0]
     assert 'ApelinControlDirectory.path(home: home, uid: uid)' in paths
     assert paths.count('socketDirectory(home: home, uid: uid)') == 2
     for event in ['changed', 'control', 'pet-actions', 'ui-slots', 'screen-changed']:
-        assert f'"com.xyzl.apelin.plugins.{event}"' in paths, event
+        assert f'"com.xyzl.apelin.test.plugins.{event}"' in paths, event
     for file in ['PluginHostClient', 'PluginHostServer']:
         source = (ROOT / f'Apelin/Plugins/Runtime/{file}.swift').read_text()
         assert 'PluginPaths.socketPath(home: home, uid: uid)' in source or 'home: RoothideRoot.mobileHome(for: Bundle.main.bundlePath)' in source
@@ -40,7 +40,7 @@ def check():
     for prefix in ['', '/var/containers/Bundle/Application/.jbroot-' + '0' * 16,
                    '/var/mobile/Containers/Shared/AppGroup/.jbroot-' + '0' * 16]:
         for name in ['pet-hud.sock', 'plugin-host.sock']:
-            path = prefix + '/var/mobile/.apln.501/' + name
+            path = prefix + '/var/mobile/.aplt.501/' + name
             assert len(path.encode()) + 1 <= 104, path
     print('控制目录路径、端点名称、临时目录与清理边界检查通过')
 

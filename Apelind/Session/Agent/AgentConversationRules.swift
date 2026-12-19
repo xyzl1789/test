@@ -74,7 +74,8 @@ enum AgentConversationRules {
             continueOnNetworkFailure: opener.continueOnNetworkFailure,
             prompt: prompt,
             title: title(open.title),
-            delegationBrief: brief
+            delegationBrief: brief,
+            toolPolicies: opener.toolPolicies
         )
     }
 

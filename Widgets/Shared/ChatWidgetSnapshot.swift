@@ -65,7 +65,7 @@ struct ChatWidgetSnapshot: Codable, Hashable, Sendable {
             case failed
         }
 
-        /// The app's chat ID, which `apelin://conversation/<id>` opens.
+        /// The app's chat ID, which `com.xyzl.apelin.test.link://conversation/<id>` opens.
         var id: String
         var title: String
         /// The project's display name; nil for General Chat.
@@ -440,9 +440,9 @@ struct ChatActivityResultQueue {
 /// is sandboxed and cannot read mobile's Documents, and the app has no
 /// container of its own to share.
 enum ChatWidgetStore {
-    static let appGroup = "group.wiki.qaq.apelin"
+    static let appGroup = "group.com.xyzl.apelin.test"
     /// The kind WidgetKit reloads after a write.
-    static let widgetKind = "wiki.qaq.apelin.chats"
+    static let widgetKind = "com.xyzl.apelin.test.chats"
 
     static var fileURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?

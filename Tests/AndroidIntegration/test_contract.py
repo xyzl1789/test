@@ -30,7 +30,7 @@ class AndroidIntegrationContract(unittest.TestCase):
         self.assertIn('format: BuildArtifact.apkFormat', source)
 
     def test_signing_keychain_does_not_expand_git_access(self):
-        group = "wiki.qaq.apelin.android-signing"
+        group = "com.xyzl.apelin.test.android-signing"
         for worker in ("apelin-build", "apelin-environment"):
             with (ROOT / f"Packaging/Workers/{worker}.entitlements").open("rb") as handle:
                 entitlements = plistlib.load(handle)
@@ -78,7 +78,7 @@ class AndroidIntegrationContract(unittest.TestCase):
         self.assertIn('host: "127.0.0.1", port: 5900', surface)
         self.assertIn("memoryRSSBytes: state.pid.flatMap { residentMemoryBytes(pid: $0) }", runtime)
         self.assertIn("resolveWXJITDylib()", runtime)
-        self.assertIn("Applications/Apelin.app/Frameworks/libwx_jit.dylib", environment)
+        self.assertIn("Applications/ApelinTest.app/Frameworks/libwx_jit.dylib", environment)
         self.assertIn("operatingSystemVersion.majorVersion >= 17", runtime)
 
     def test_qemu_tcg_uses_split_wx_for_ios_jit(self):
@@ -166,7 +166,7 @@ class AndroidIntegrationContract(unittest.TestCase):
         self.assertLess(package.index("-dynamiclib"), package.index('embedded=("$installed_app/Frameworks"'))
         environment = read("Packages/ApelinKit/Sources/ApelinCore/AndroidToolEnvironment.swift")
         self.assertIn('"DYLD_INSERT_LIBRARIES": shim', environment)
-        self.assertIn("Applications/Apelin.app/Frameworks/libwx_jit.dylib", environment)
+        self.assertIn("Applications/ApelinTest.app/Frameworks/libwx_jit.dylib", environment)
         self.assertNotIn("ProcessInfo.processInfo.environment", environment)
         signer = read("Packages/ApelinToolchain/Sources/ApelinToolchain/MachO.swift")
         self.assertIn("dynamicCodesigning: Bool = false", signer)

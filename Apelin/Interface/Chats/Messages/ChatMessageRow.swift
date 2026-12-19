@@ -190,7 +190,7 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
                 self?.onOpenArtifact?(id)
                 return
             }
-            // an apelin:// link opens its conversation in place
+            // an com.xyzl.apelin.test.link:// link opens its conversation in place
             if ApelinLinkRouter.open(url, in: self?.window?.windowScene) {
                 return
             }

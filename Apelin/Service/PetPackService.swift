@@ -50,7 +50,7 @@ struct PetPackTemporaryExport: @unchecked Sendable {
 
 enum PetPackService {
     // 解码、目录遍历、fsync 和清理不占用主线程，也不借 actor 重入并发写文件。
-    private static let io = DispatchQueue(label: "com.xyzl.apelin.pet-packs", qos: .userInitiated)
+    private static let io = DispatchQueue(label: "com.xyzl.apelin.test.pet-packs", qos: .userInitiated)
 
     private static func perform<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
         try Task.checkCancellation()

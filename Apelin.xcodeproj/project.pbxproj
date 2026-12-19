@@ -860,7 +860,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Apelin/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Apelin;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apelin Test";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -878,7 +878,7 @@
 					JavaScriptCore,
 				);
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelin;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test;
 				SWIFT_OBJC_BRIDGING_HEADER = "Apelin/Application/Apelin-Bridging-Header.h";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -892,7 +892,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Apelin/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Apelin;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apelin Test";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -910,7 +910,7 @@
 					JavaScriptCore,
 				);
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelin;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test;
 				SWIFT_OBJC_BRIDGING_HEADER = "Apelin/Application/Apelin-Bridging-Header.h";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -923,7 +923,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Apelind/Vendor/IrisinExternalClient/CIrisinExternalXPC";
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelind;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelind.test;
 				PRODUCT_NAME = apelind;
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -935,7 +935,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Apelind/Vendor/IrisinExternalClient/CIrisinExternalXPC";
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelind;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelind.test;
 				PRODUCT_NAME = apelind;
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -946,7 +946,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-environment";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-environment";
 				PRODUCT_NAME = "apelin-environment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -961,7 +961,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-environment";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-environment";
 				PRODUCT_NAME = "apelin-environment";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -976,7 +976,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-build";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-build";
 				PRODUCT_NAME = "apelin-build";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -991,7 +991,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-build";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-build";
 				PRODUCT_NAME = "apelin-build";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1006,7 +1006,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-agent";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-agent";
 				PRODUCT_NAME = "apelin-agent";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1021,7 +1021,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-agent";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-agent";
 				PRODUCT_NAME = "apelin-agent";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1036,7 +1036,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-diagnostics";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-diagnostics";
 				PRODUCT_NAME = "apelin-diagnostics";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1051,7 +1051,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-diagnostics";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-diagnostics";
 				PRODUCT_NAME = "apelin-diagnostics";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1066,7 +1066,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-log-reader";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-log-reader";
 				PRODUCT_NAME = "apelin-log-reader";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1081,7 +1081,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				PRODUCT_BUNDLE_IDENTIFIER = "wiki.qaq.apelin-log-reader";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.xyzl.apelin.test-log-reader";
 				PRODUCT_NAME = "apelin-log-reader";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1109,7 +1109,7 @@
 					"-weak_framework",
 					ActivityKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelin.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -1134,7 +1134,7 @@
 					"-weak_framework",
 					ActivityKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = wiki.qaq.apelin.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;

@@ -1,5 +1,5 @@
-Package: wiki.qaq.apelin
-Name: Apelin
+Package: com.xyzl.apelin.test
+Name: Apelin Test
 Version: @VERSION@
 Architecture: @ARCHITECTURE@
 Description: An on-device IDE where an agent writes, builds and installs tweaks, for @FLAVOR@ jailbreaks

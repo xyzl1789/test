@@ -177,7 +177,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
-        // 冷启动的「在 Apelin 中打开」、实时活动或 `apelin://` 链接随场景到达，
+        // 冷启动的「在 Apelin 中打开」、实时活动或 `com.xyzl.apelin.test.link://` 链接随场景到达，
         // 下一轮再打开，此时根控制器已在屏幕上可以弹出。
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -189,7 +189,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
-    /// App 运行时收到「在 Apelin 中打开」或 `apelin://` 链接。
+    /// App 运行时收到「在 Apelin 中打开」或 `com.xyzl.apelin.test.link://` 链接。
     @objc dynamic func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
         guard let scene = scene as? UIWindowScene else { return }
         let urls = contexts.map(\.url).sorted { $0.absoluteString < $1.absoluteString }

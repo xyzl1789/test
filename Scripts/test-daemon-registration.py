@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = (ROOT / "Packaging/DEBIAN/postinst").read_text()
-LIFECYCLE = "label=wiki.qaq.apelind" + SCRIPT.split("label=wiki.qaq.apelind", 1)[1]
+LIFECYCLE = "label=com.xyzl.apelind.test" + SCRIPT.split("label=com.xyzl.apelind.test", 1)[1]
 MOCK = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -73,7 +73,7 @@ class DaemonRegistrationTests(unittest.TestCase):
         result, state = self.run_lifecycle("delayed")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(state["attempts"], 4)
-        self.assertIn(["bootout", "system", "@PREFIX@/Library/LaunchDaemons/wiki.qaq.apelind.plist"], state["calls"])
+        self.assertIn(["bootout", "system", "@PREFIX@/Library/LaunchDaemons/com.xyzl.apelind.test.plist"], state["calls"])
 
     def test_nonzero_bootstrap_with_a_registered_job_is_accepted(self):
         result, state = self.run_lifecycle("registered-with-error")
@@ -118,8 +118,8 @@ class DaemonRegistrationTests(unittest.TestCase):
     def test_delayed_unload_retries_bootout_and_remove(self):
         result, state = self.run_lifecycle("delayed-unload", initially_loaded=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(["remove", "wiki.qaq.apelind"], state["calls"])
-        self.assertIn(["bootout", "user/foreground/wiki.qaq.apelind"], state["calls"])
+        self.assertIn(["remove", "com.xyzl.apelind.test"], state["calls"])
+        self.assertIn(["bootout", "user/foreground/com.xyzl.apelind.test"], state["calls"])
 
 
 if __name__ == "__main__":

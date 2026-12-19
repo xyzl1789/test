@@ -111,7 +111,7 @@ public struct ToolchainPackager: Sendable {
     }
 
     public static func packageID(for id: String) -> String {
-        "wiki.qaq.apelin.toolchain." + id.lowercased()
+        "com.xyzl.apelin.test.toolchain." + id.lowercased()
     }
 
     /// What a package manager lists it as, beside the ID that keeps side-by-side

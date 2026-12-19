@@ -13,7 +13,7 @@ final class PetPluginServer: @unchecked Sendable {
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     private init?(fd: Int32) {
-        let suffix = "/Applications/Apelin.app/Apelin"
+        let suffix = "/Applications/ApelinTest.app/Apelin"
         guard let own = AppProcessKernelSnapshot.read(pid: getpid()), own.isMobile,
               own.identity.role == .pluginHost, own.hasTrustedExecutable, own.executable.hasSuffix(suffix),
               let storage = calloc(1, MemoryLayout<APDaemonPeerSnapshot>.stride) else { return nil }

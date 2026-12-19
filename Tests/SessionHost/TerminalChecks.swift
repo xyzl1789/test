@@ -527,7 +527,7 @@ func terminalChecks(scratch: URL, scratchPath: String) async throws {
 
     do {
         let home = scratchPath + "/terminal-home"
-        let project = home + "/Documents/wiki.qaq.apelin/Projects/Hello"
+        let project = home + "/Documents/com.xyzl.apelin.test/Projects/Hello"
         let data = DataFolder(home: home)
         write(project + "/apelin-project.json", #"{"projectID": "p-1"}"#)
         try FileManager.default.createDirectory(atPath: project + "/Sources/Deep", withIntermediateDirectories: true)

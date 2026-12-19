@@ -12,7 +12,7 @@
 //
 // `projectID` is the `projectID` in a project's apelin-project.json, or, for
 // a folder that has none yet (a fresh clone), the project's folder name.
-// The worker resolves it to `~/Documents/wiki.qaq.apelin/Projects/<name>/`
+// The worker resolves it to `~/Documents/com.xyzl.apelin.test/Projects/<name>/`
 // with realpath and a component compare, and every path is relative to it.
 // A workspace may keep a repository in a subdirectory rather than at its
 // root; `projectID` then names it as `<project>/<folder>[/<folder>…]`, and

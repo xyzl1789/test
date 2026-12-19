@@ -589,6 +589,11 @@ public actor AgentSession {
         await runner.setAllowsUnlock(allows)
     }
 
+    /// 设置 ▸ 权限模式 ▸ 工具权限：随每条消息到达，从下一个工具调用起生效。
+    public func setToolPolicies(_ rules: [ToolPolicyRule]) async {
+        await runner.setToolPolicies(rules)
+    }
+
     /// The reader's standing instructions (Settings ▸ Agent ▸ Prompt
     /// Injection), as the app has them now: "" while the switch is off.
     ///

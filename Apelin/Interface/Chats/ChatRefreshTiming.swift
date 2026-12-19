@@ -5,7 +5,7 @@ import os
 /// 发布包也保留的慢操作记录；正常路径只读取单调时钟，不输出日志。
 /// 只记阶段、耗时和数量，不记录会话标识、正文、路径或凭据。
 struct ChatRefreshTiming {
-    private static let log = Logger(subsystem: "wiki.qaq.apelin", category: "ChatSwitch")
+    private static let log = Logger(subsystem: "com.xyzl.apelin.test", category: "ChatSwitch")
     private let operation: String
     private let started: CFTimeInterval
     private var previous: CFTimeInterval

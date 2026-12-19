@@ -37,5 +37,5 @@ extension UIViewController {
 }
 
 extension Notification.Name {
-    static let measurementScheduleChanged = Notification.Name("wiki.qaq.apelin.measurementScheduleChanged")
+    static let measurementScheduleChanged = Notification.Name("com.xyzl.apelin.test.measurementScheduleChanged")
 }

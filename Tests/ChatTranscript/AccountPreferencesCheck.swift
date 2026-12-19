@@ -3,7 +3,7 @@ import Foundation
 
 /// 直接使用生产偏好存储与独立 suite，首账号兼容旧键但额外账号不继承。
 func checkAccountPreferences() {
-    let suite = "wiki.qaq.apelin.test.account-preferences-\(UUID().uuidString)"
+    let suite = "com.xyzl.apelin.test.account-preferences-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let provider = AgentProvider.openAI

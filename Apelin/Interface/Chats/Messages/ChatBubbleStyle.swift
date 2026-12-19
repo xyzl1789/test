@@ -33,7 +33,7 @@ enum ChatBubbleStyle: String, CaseIterable {
 
     // MARK: - 存储
 
-    static let changed = Notification.Name("wiki.qaq.apelin.chatBubbleStyleChanged")
+    static let changed = Notification.Name("com.xyzl.apelin.test.chatBubbleStyleChanged")
 
     private static let key = "chat.bubbleStyle"
     private static let customColorKey = "chat.bubbleCustomColor"

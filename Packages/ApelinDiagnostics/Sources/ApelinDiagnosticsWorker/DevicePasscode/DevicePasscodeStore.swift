@@ -29,14 +29,14 @@ protocol DevicePasscodeStore: Sendable {
 }
 
 /// The keychain: one generic-password item, service and access group
-/// `wiki.qaq.apelin.device-passcode`, which only apelin-diagnostics carries
+/// `com.xyzl.apelin.test.device-passcode`, which only apelin-diagnostics carries
 /// (Packaging/Workers/apelin-diagnostics.entitlements), account `device`,
 /// data the JSON `{"passcode", "stage"}`. Readable after the first unlock,
 /// so an unlock reads it while the device is locked; this device only,
 /// never synchronised.
 struct KeychainDevicePasscodeStore: DevicePasscodeStore {
-    static let service = "wiki.qaq.apelin.device-passcode"
-    static let accessGroup = "wiki.qaq.apelin.device-passcode"
+    static let service = "com.xyzl.apelin.test.device-passcode"
+    static let accessGroup = "com.xyzl.apelin.test.device-passcode"
     static let account = "device"
 
     func read() throws -> SavedPasscode? {

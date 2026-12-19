@@ -471,7 +471,7 @@ final class ChatRuntime {
         return !opening.isEmpty
     }
 
-    /// Lists and follows a session an `apelin://` link named that had no
+    /// Lists and follows a session an `com.xyzl.apelin.test.link://` link named that had no
     /// row (`ChatLinkTarget`), and returns its row.
     func adoptLinked(_ record: ChatRecord) -> ChatSummary? {
         guard !records.values.contains(where: { $0.sessionID == record.sessionID }) else { return nil }
@@ -1730,6 +1730,7 @@ final class ChatRuntime {
                     approvalMode: AgentPermissions.mode,
                     asksBeforeScreen: AgentPermissions.asksBeforeScreen,
                     allowsUnlock: AgentPermissions.allowsUnlock,
+                    toolPolicies: AgentPermissions.toolPoliciesWire,
                     runMode: ComposerModeStore.mode(for: id).runMode,
                     promptInjection: Preferences.PromptInjection.forPrompt(
                         model: selected?.model,
@@ -2172,6 +2173,7 @@ final class ChatRuntime {
             runMode: prompt == nil ? nil : ComposerModeStore.mode(for: id).runMode,
             messageID: prompt == nil ? nil : sender?.draft,
             title: !isFreshSession && !record.summary.isUntitled ? record.summary.title : nil,
+            toolPolicies: AgentPermissions.toolPoliciesWire,
         )
         if request.temporaryID != nil {
             try DataFolder.app.makeLevels(to: DataFolder.app.root.appendingPathComponent("Temporary/" + id.uuidString))

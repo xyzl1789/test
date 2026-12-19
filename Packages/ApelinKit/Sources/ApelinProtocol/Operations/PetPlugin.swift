@@ -3,7 +3,7 @@ import Foundation
 
 /// 只在会话后台与本次安装的独立 JS 宿主之间使用。窗口仍只提交一次性 UUID。
 public struct PetPluginRequest: Codable, Sendable, Equatable {
-    public static let clickNotification = "com.xyzl.apelin.pet-action-queued"
+    public static let clickNotification = "com.xyzl.apelin.test.pet-action-queued"
     public enum Operation: String, Codable, Sendable { case catalog, invoke }
     public let operation: Operation
     public let id: UUID

@@ -34,24 +34,29 @@ extension ToolRunner {
         switch name {
         case .fileWrite, .fileEdit, .fileCreate:
             let path = try arguments.requireString("path")
+            facts.paths = [path]
             // No project walk for .git files here: a git directory does not
             // change the gate's answer, and the tool's own resolution walks.
             facts.pathCheck = check { _ = try root.resolveForWrite(path, findingGitPointers: false) }
         case .fileRead:
             let path = try arguments.requireString("path")
+            facts.paths = [path]
             facts.pathCheck = check { _ = try readRoot(for: path).resolveExisting(path) }
         case .fileList, .fileGrep, .fileFind:
             let path = arguments.argString("path") ?? "."
+            facts.paths = [path]
             facts.pathCheck = check { _ = try readRoot(for: path).resolveExisting(path) }
         case .fileExtract:
             let path = try arguments.requireString("path")
             let destination = try arguments.requireString("destination")
+            facts.paths = [path, destination]
             facts.pathCheck = check {
                 _ = try root.resolveExisting(path)
                 _ = try root.resolveForWrite(destination, findingGitPointers: false)
             }
         case .fileShow:
             // The first path that leaves the project, if one does.
+            facts.paths = arguments.argStrings("paths") ?? []
             let checks = (arguments.argStrings("paths") ?? []).map { path in check { _ = try root.resolveExisting(path) } }
             facts.pathCheck = checks.first { $0 != .inside } ?? .inside
         case .shellRun:
@@ -312,6 +317,7 @@ extension ToolRunner {
             let read = try await backend.packageReleaseFacts(PackageReleaseFactsRequest(context: probeContext, buildIDs: ids))
             facts.packageRelease = try PackageRelease.approval(for: ids, arguments: arguments, facts: read, project: project)
         case .projectSetEnvironment:
+            facts.paths = [ProjectEnvironmentEdit.fileName]
             facts.pathCheck = check { _ = try root.resolveForWrite(ProjectEnvironmentEdit.fileName, findingGitPointers: false) }
         default:
             break

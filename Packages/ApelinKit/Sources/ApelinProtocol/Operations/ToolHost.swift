@@ -61,7 +61,7 @@ public struct ToolScreenReadApproval: Codable, Sendable, Hashable {
 
     public static func isValidTarget(_ targetID: String) -> Bool {
         guard (3 ... 255).contains(targetID.utf8.count),
-              targetID.lowercased() != "wiki.qaq.apelin"
+              targetID.lowercased() != "com.xyzl.apelin.test"
         else { return false }
         let parts = targetID.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count >= 2 && parts.allSatisfy { part in

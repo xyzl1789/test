@@ -30,12 +30,12 @@ func checkShareTransfer() throws {
     let retargeted = try ShareTransfer.batch(at: pending)
     precondition(retargeted.target == nil && retargeted.text == text && retargeted.files.first?.name == file.name)
     precondition(retargeted.opensConversation == true)
-    precondition(ShareTransfer.wakeURL?.absoluteString == "apelin://share")
+    precondition(ShareTransfer.wakeURL?.absoluteString == "com.xyzl.apelin.test.link://share")
     // 唤起链接认得出变体，别的一概不认。
-    for spelling in ["apelin://share", "apelin://share/", "apelin://SHARE", "apelin:share"] {
+    for spelling in ["com.xyzl.apelin.test.link://share", "com.xyzl.apelin.test.link://share/", "com.xyzl.apelin.test.link://SHARE", "apelin:share"] {
         precondition(ShareTransfer.wakes(URL(string: spelling)!), spelling)
     }
-    for spelling in ["apelin://share/x", "apelin://share?to=1", "apelin://conversation/x", "https://share"] {
+    for spelling in ["com.xyzl.apelin.test.link://share/x", "com.xyzl.apelin.test.link://share?to=1", "com.xyzl.apelin.test.link://conversation/x", "https://share"] {
         precondition(!ShareTransfer.wakes(URL(string: spelling)!), spelling)
     }
 

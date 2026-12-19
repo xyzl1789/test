@@ -14,7 +14,7 @@
 	device yet; icli verified them as a whole profile.
 
 	keychain-access-groups: the device passcode the user saves in Settings
-	for the agent's unlock (service wiki.qaq.apelin.device-passcode), in a
+	for the agent's unlock (service com.xyzl.apelin.test.device-passcode), in a
 	group of its own that only this executable carries, this device only and
 	never synchronised. The app hands it over through devicePasscodeSave, so
 	the item is written and read by the same signing identity, and no reply
@@ -22,8 +22,8 @@
 	`device passcode unlock`, which carries com.apple.keystore.device; this
 	worker does not.
 
-	Never `wiki.qaq.apelin.client` and never the Mach-lookup of
-	`wiki.qaq.apelin.service`: a worker reaches the session host only
+	Never `com.xyzl.apelin.test.client` and never the Mach-lookup of
+	`com.xyzl.apelin.test.service`: a worker reaches the session host only
 	through the socketpair it was spawned with, and the packager refuses
 	either key here. Add what the domain needs, with the reason, in this
 	file only.
@@ -115,7 +115,7 @@
 	     devicePasscodeRemove, and uiAction press unlock). -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>wiki.qaq.apelin.device-passcode</string>
+		<string>com.xyzl.apelin.test.device-passcode</string>
 	</array>
 </dict>
 </plist>

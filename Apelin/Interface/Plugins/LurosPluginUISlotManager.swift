@@ -6,7 +6,7 @@ import SPIndicator
 import UIKit
 
 extension Notification.Name {
-    static let apelinPluginUISlotsDidChange = Notification.Name("com.xyzl.apelin.plugins.ui-slots-changed")
+    static let apelinPluginUISlotsDidChange = Notification.Name("com.xyzl.apelin.test.plugins.ui-slots-changed")
 }
 
 /// 接受当前系统实际支持的插件声明图标；空白或不可用名称统一回退。

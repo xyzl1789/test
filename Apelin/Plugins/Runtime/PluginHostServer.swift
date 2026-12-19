@@ -17,7 +17,7 @@ final class PluginHostServer: @unchecked Sendable {
     private var listenFD: Int32 = -1
     private let acceptQueue = DispatchQueue(label: "com.fluoxetine.luros.plugin-host.accept")
     private let clientQueue = DispatchQueue(label: "com.fluoxetine.luros.plugin-host.clients", attributes: .concurrent)
-    private let stateQueue = DispatchQueue(label: "com.xyzl.apelin.plugin-host.state")
+    private let stateQueue = DispatchQueue(label: "com.xyzl.apelin.test.plugin-host.state")
     private var changedToken: Int32 = 0
 
     init(engine: PluginRuntimeEngine = .shared) {

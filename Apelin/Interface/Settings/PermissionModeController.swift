@@ -9,6 +9,7 @@ final class PermissionModeController: TableController {
         case modes
         case screen
         case unlock
+        case tools
     }
 
     private enum RowID: Hashable {
@@ -16,6 +17,7 @@ final class PermissionModeController: TableController {
         case asksBeforeScreen
         case allowsUnlock
         case passcode
+        case toolPermissions
     }
 
     private struct Row: Equatable {
@@ -40,6 +42,7 @@ final class PermissionModeController: TableController {
             case .modes: AgentPermissions.explanation
             case .screen: String(localized: "While this is on, the agent asks you before it opens an app or a link, reads what is on the screen or acts on it, through Apelin’s screen tools or icli, in every permission mode. Before a screenshot it always asks in the conversation. Each chat follows a change when you send its next message.")
             case .unlock: "开启后，智能体可使用在此保存并测试过的密码自行解锁设备，让需要屏幕的任务继续进行。无密码设备无需保存密码。密码只保存在本机钥匙串，智能体无法看到。每个会话在你发送下一条消息时采用新设置。"
+            case .tools: "为单个工具设「总是允许 / 每次询问 / 禁止」，「总是允许」还可以限定到工作区的路径作用域。强制必问的操作不受影响。每个会话在你发送下一条消息时采用新设置。"
             }
         }
         var sections: [(Section, [Row])] = [
@@ -53,6 +56,7 @@ final class PermissionModeController: TableController {
             }
             sections.append((.unlock, rows))
         }
+        sections.append((.tools, [Row(id: .toolPermissions)]))
         dataSource.update(sections, reconfigure: true)
     }
 
@@ -175,12 +179,27 @@ final class PermissionModeController: TableController {
             cell.contentConfiguration = content
             cell.accessoryType = .disclosureIndicator
             return cell
+        case .toolPermissions:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "tools")
+                ?? UITableViewCell(style: .value1, reuseIdentifier: "tools")
+            var content = UIListContentConfiguration.valueCell()
+            content.text = "工具权限"
+            let count = AgentPermissions.toolPolicies.count { $0.policy != "ask" }
+            content.secondaryText = count == 0 ? "每次询问" : "已设 \(count) 个工具"
+            content.leadingGlyph(.permissionMode)
+            cell.contentConfiguration = content
+            cell.accessoryType = .disclosureIndicator
+            cell.isAccessibilityElement = true
+            cell.accessibilityLabel = "工具权限"
+            cell.accessibilityValue = content.secondaryText
+            cell.accessibilityTraits = [.button]
+            return cell
         }
     }
 
     override func tableView(_: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
         switch dataSource.value(at: indexPath)?.id {
-        case .mode, .passcode: true
+        case .mode, .passcode, .toolPermissions: true
         default: false
         }
     }
@@ -189,9 +208,14 @@ final class PermissionModeController: TableController {
         tableView.deselectRow(at: indexPath, animated: true)
         switch dataSource.value(at: indexPath)?.id {
         case .passcode: presentPasscodePage()
+        case .toolPermissions: presentToolPermissions()
         case let .mode(mode): select(mode)
         default: break
         }
+    }
+
+    private func presentToolPermissions() {
+        navigationController?.pushViewController(ToolPermissionsController(), animated: true)
     }
 
     @objc private dynamic func asksBeforeScreenChanged(_ toggle: UISwitch) {

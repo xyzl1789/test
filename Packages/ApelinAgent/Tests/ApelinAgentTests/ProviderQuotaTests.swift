@@ -140,7 +140,7 @@ struct ProviderQuotaTests {
         let merged = store.mergePassiveUpdate(poolID: "key:balance-pool", provider: .openAICompatible, accountLabel: "relay.example", windows: [AgentQuotaWindow(id: "fiveHour", label: "5 小时", usedPercent: Decimal(12))], balances: [], planName: nil, isExhausted: false, now: now)
         #expect(merged?.snapshot.kind == .balance)
         #expect(merged?.snapshot.manualDebounceUntil == debounce)
-        #expect(root.quota.path.contains("wiki.qaq.apelin/Quota"))
+        #expect(root.quota.path.contains("com.xyzl.apelin.test/Quota"))
     }
 
     @Test func `缓存去除秘密并隔离损坏文件`() throws {
