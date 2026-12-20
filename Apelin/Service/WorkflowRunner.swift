@@ -1,6 +1,7 @@
 import ApelinCore
 import ApelinProtocol
 import Foundation
+import UserNotifications
 
 extension Notification.Name {
     /// 工作流定义或运行记录变了：工作流页面据此重新读取。
@@ -39,6 +40,7 @@ final class WorkflowRunner {
     private var drives: [UUID: Task<Void, Never>] = [:]
     private var driveTokens: [UUID: UUID] = [:]
     private var didRestore = false
+    private var settingsObservers: [NSObjectProtocol] = []
 
     init(root: URL = DataFolder.app.root.appendingPathComponent("Workflows", isDirectory: true)) {
         self.root = root
@@ -61,10 +63,29 @@ final class WorkflowRunner {
         guard let store = storage(for: definition.projectName) else {
             throw WorkflowStoreError.invalidProject(definition.projectName)
         }
+        let previous = store.definition(id: definition.id)
         var updated = definition
         updated.updatedAt = Date()
+        try? store.ensureProjectDirectories()
         try store.save(updated)
+        // 定时配置变了（包括关闭或编辑时间/时区）：旧的调度游标作废，宿主下一次
+        // 检查时从保存时刻重新起算，不会按旧计划补跑。
+        if previous?.schedule != updated.schedule {
+            try? store.deleteScheduleState(workflowID: updated.id)
+        }
+        syncHostSettings()
+        if updated.schedule?.isEnabled == true {
+            wakeHost()
+        }
         notify(projectName: updated.projectName)
+    }
+
+    /// 启用了定时的工作流需要会话宿主保持运行才能到点触发：发一个轻量请求唤醒它，
+    /// 宿主启动后调度器会读取定义、记录下次触发时间并保持存活。
+    private func wakeHost() {
+        Task {
+            _ = try? await ApelinService.app.send(AgentListRequest())
+        }
     }
 
     func deleteDefinition(_ definition: WorkflowDefinition) throws {
@@ -76,7 +97,14 @@ final class WorkflowRunner {
         }
         if unfinished { throw WorkflowRunnerError.activeRun }
         try store.deleteDefinition(id: definition.id)
+        // 工作流删掉后调度状态一并清掉，宿主不会再有可触发的工作流。
+        try? store.deleteScheduleState(workflowID: definition.id)
         notify(projectName: definition.projectName)
+    }
+
+    /// 某个工作流的调度状态（由会话宿主持久化）：下次触发时间与最近一次触发。
+    func scheduleState(workflowID: UUID, projectName: String) -> WorkflowScheduleState? {
+        storage(for: projectName)?.scheduleState(workflowID: workflowID)
     }
 
     func runs(for projectName: String, workflowID: UUID? = nil) -> [WorkflowRun] {
@@ -96,7 +124,8 @@ final class WorkflowRunner {
         guard let store = storage(for: definition.projectName) else {
             throw WorkflowStoreError.invalidProject(definition.projectName)
         }
-        let run = try WorkflowEngine.start(definition: definition, inputs: inputs, now: Date())
+        syncHostSettings()
+        let run = try WorkflowEngine.start(definition: definition, inputs: inputs, now: Date(), trigger: .manual)
         try store.save(run)
         notify(projectName: run.projectName)
         drive(runID: run.id, projectName: run.projectName)
@@ -110,6 +139,9 @@ final class WorkflowRunner {
         guard WorkflowEngine.resume(run: &run, now: Date()) else { throw WorkflowRunnerError.invalidState }
         try store.save(run)
         notify(projectName: projectName)
+        // 定时触发的运行由会话宿主驱动；主应用只把状态改回运行中，宿主下一次
+        // 检查会接手，避免两处同时驱动同一次运行。
+        guard run.effectiveTrigger == .manual else { return }
         drive(runID: runID, projectName: projectName)
     }
 
@@ -121,6 +153,7 @@ final class WorkflowRunner {
         guard WorkflowEngine.pause(run: &run, now: Date()) else { throw WorkflowRunnerError.invalidState }
         try store.save(run)
         stopDrive(runID: runID)
+        disableSchedule(workflowID: run.workflowID, projectName: projectName)
         if let active { abort(sessionID: active.sessionID, taskID: active.taskID) }
         notify(projectName: projectName)
     }
@@ -133,8 +166,24 @@ final class WorkflowRunner {
         guard WorkflowEngine.cancel(run: &run, now: Date()) else { throw WorkflowRunnerError.invalidState }
         try store.save(run)
         stopDrive(runID: runID)
+        disableSchedule(workflowID: run.workflowID, projectName: projectName)
         if let active { abort(sessionID: active.sessionID, taskID: active.taskID) }
         notify(projectName: projectName)
+    }
+
+    /// 暂停或取消运行后同步停止这个工作流的定时触发：把定义里的定时标记为暂停
+    /// 并删掉调度状态，宿主下一次检查就不会再触发；编辑页可以重新开启。
+    private func disableSchedule(workflowID: UUID, projectName: String) {
+        guard let store = storage(for: projectName),
+              var definition = store.definition(id: workflowID),
+              var schedule = definition.schedule, schedule.isEnabled
+        else { return }
+        schedule.isEnabled = false
+        definition.schedule = schedule
+        definition.updatedAt = Date()
+        try? store.save(definition)
+        try? store.deleteScheduleState(workflowID: workflowID)
+        syncHostSettings()
     }
 
     /// 把用户对某一步审批的决定交给会话宿主。工作流运行器从不替用户决定：
@@ -163,22 +212,88 @@ final class WorkflowRunner {
         )
     }
 
-    /// 应用启动时恢复：对所有项目里仍处于活动状态的运行重新跟随其会话任务。
+    /// 应用启动时恢复：对所有项目里仍处于活动状态的手动运行重新跟随其会话任务。
+    /// 定时触发的运行由会话宿主驱动，主应用不重复跟随。
     func restore() {
         guard !didRestore else { return }
         didRestore = true
+        installSettingsObservers()
+        syncHostSettings()
         for projectName in WorkflowStore.projectNames(root: root) {
             guard let store = storage(for: projectName) else { continue }
-            for run in store.activeRuns() {
+            for run in store.activeRuns() where run.effectiveTrigger == .manual {
                 drive(runID: run.id, projectName: projectName)
             }
         }
+        // 应用启动时如果有启用的定时工作流，唤醒宿主接管调度；
+        // 全部关闭时宿主会在空闲后自行退出。
+        let hasEnabledSchedule = WorkflowStore.projectNames(root: root).contains { projectName in
+            storage(for: projectName)?.definitions().contains { $0.schedule?.isEnabled == true } ?? false
+        }
+        if hasEnabledSchedule {
+            wakeHost()
+        }
     }
 
-    /// 页面打开时调用：确保仍在活动的运行有跟随任务。
+    /// 页面打开时调用：确保仍在活动的手动运行有跟随任务。
     func ensureDriving(runID: UUID, projectName: String) {
-        guard let store = storage(for: projectName), let run = store.run(id: runID), run.status.isActive else { return }
+        guard let store = storage(for: projectName), let run = store.run(id: runID),
+              run.status.isActive, run.effectiveTrigger == .manual
+        else { return }
         drive(runID: runID, projectName: projectName)
+    }
+
+    /// 把最新的权限、工具策略与模型选择写成宿主可读的快照，供定时触发使用。
+    func syncHostSettings() {
+        let selection = ComposerModelSelection.current
+        let settings = WorkflowHostSettings(
+            approvalMode: AgentPermissions.mode,
+            asksBeforeScreen: AgentPermissions.asksBeforeScreen,
+            allowsUnlock: AgentPermissions.allowsUnlock,
+            toolPolicies: AgentPermissions.toolPolicyStorageSnapshot,
+            provider: selection?.provider,
+            accountID: selection?.storeID,
+            model: selection?.model,
+            modelDefaults: Preferences.DefaultModels.wire,
+            reasoningEffort: selection?.effort,
+            serviceTier: selection?.tier,
+            modelParameters: ModelParameters.values(
+                for: selection?.provider,
+                storeID: selection?.storeID,
+                model: selection?.model,
+            ).wire,
+            modelLimits: selection?.limits,
+            promptInjection: Preferences.PromptInjection.wire(for: selection?.model),
+            mcpServers: Preferences.MCPServers.wire,
+            updatedAt: Date(),
+        )
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(settings)
+            // 以点开头：ProjectName 拒绝前导点，目录枚举不会把它当成项目作用域。
+            try data.write(to: root.appendingPathComponent(".host-settings.json"), options: .atomic)
+        } catch {
+            // 快照写不出去时宿主会退回严格默认值，不会放宽审批。
+        }
+    }
+
+    private func installSettingsObservers() {
+        guard settingsObservers.isEmpty else { return }
+        let names: [Notification.Name] = [
+            UserDefaults.didChangeNotification,
+            .composerModelSelectionChanged,
+            Preferences.DefaultModels.changed,
+        ]
+        for name in names {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main,
+            ) { [weak self] _ in
+                Task { @MainActor in self?.syncHostSettings() }
+            }
+            settingsObservers.append(observer)
+        }
     }
 
     // MARK: 驱动
@@ -249,7 +364,9 @@ final class WorkflowRunner {
     private func loop(runID: UUID, projectName: String) async {
         guard let store = storage(for: projectName) else { return }
         while !Task.isCancelled {
-            guard var run = store.run(id: runID), run.status.isActive else { return }
+            guard var run = store.run(id: runID), run.status.isActive,
+                  run.effectiveTrigger == .manual
+            else { return }
             guard let definition = store.definition(id: run.workflowID), definition.projectName == projectName else {
                 if WorkflowEngine.failRun(run: &run, reason: "工作流定义已被删除或不属于这个项目。", now: Date()) {
                     _ = persist(run, store: store, projectName: projectName)
@@ -482,11 +599,16 @@ final class WorkflowRunner {
             if let existing = current.steps[index].pendingApproval, pending[existing.id] == nil {
                 _ = WorkflowEngine.resolveApproval(run: &current, index: index, approvalID: existing.id, now: Date())
             }
+            let hadApproval = current.steps[index].pendingApproval != nil
             if current.steps[index].pendingApproval == nil, let next = pending.values.sorted(by: { $0.id < $1.id }).first {
                 _ = WorkflowEngine.requestApproval(run: &current, index: index, approval: next, now: Date())
             }
+            let newlyWaiting = !hadApproval ? current.steps[index].pendingApproval : nil
             if current != before {
                 _ = persist(current, store: store, projectName: projectName)
+                if let newlyWaiting {
+                    postApprovalNotice(workflowName: current.workflowName, approval: newlyWaiting, sessionID: sessionID)
+                }
             }
             if batch.finished { break }
         }
@@ -515,6 +637,25 @@ final class WorkflowRunner {
         }
         _ = persist(run, store: store, projectName: projectName)
         return .finished
+    }
+
+    /// 工作流进入等待审批时通知用户：审批仍由用户在界面决定，不会被自动处理。
+    private func postApprovalNotice(workflowName: String, approval: WorkflowApproval, sessionID: String) {
+        ConversationNotices.shared.requestAuthorizationIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = "工作流等待审批：\(workflowName)"
+        let tool = approval.tool.isEmpty ? "操作" : approval.tool
+        let reason = approval.reason.isEmpty ? "需要你的审批" : approval.reason
+        content.body = "\(tool)：\(reason)"
+        content.sound = .default
+        content.threadIdentifier = sessionID
+        content.userInfo = [
+            ConversationNotices.linkKey: "com.xyzl.apelin.test.link://conversation/\(sessionID)",
+        ]
+        let identifier = "workflow.\(sessionID).\(approval.id)"
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: identifier, content: content, trigger: nil),
+        ) { _ in }
     }
 
     /// 从 `approvalRequested` 事件的载荷取出要展示、要等用户决定的审批内容。

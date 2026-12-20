@@ -21,6 +21,8 @@ final class SessionHost: @unchecked Sendable {
     let workers: WorkerSupervisor
     /// `~/Documents/com.xyzl.apelin.test`, as mobile's home spells it.
     let dataFolder: DataFolder
+    /// 工作流定时调度器：在应用未打开时按计划触发并驱动定时运行。
+    let workflowScheduler: WorkflowScheduler
     /// Confirm-mode digests and agent session modes (host-private).
     let approvals: ApprovalLedger
     /// Persisted delegation authority, separate from worker-owned session files.
@@ -89,6 +91,10 @@ final class SessionHost: @unchecked Sendable {
                                          state: stateDirectory, registry: registry)
         workers = WorkerSupervisor(installRoot: installRoot, home: home)
         dataFolder = DataFolder(home: home)
+        workflowScheduler = WorkflowScheduler(
+            root: dataFolder.root.appendingPathComponent("Workflows", isDirectory: true),
+            owner: WorkflowFileOwner(uid: WorkerRole.mobileUID, gid: WorkerRole.mobileGID)
+        )
         pluginHostSupervisor = PluginHostSupervisor(installRoot: installRoot, home: home, dataRoot: dataFolder.root)
         approvals = ApprovalLedger(directory: stateDirectory.appendingPathComponent("approvals", isDirectory: true))
         delegations = AgentDelegationStore(directory: stateDirectory.appendingPathComponent("agent-delegations", isDirectory: true))
@@ -397,8 +403,11 @@ final class SessionHost: @unchecked Sendable {
         let qqHolding = await qqChannel.isHolding
         let holding = weChatHolding || qqHolding
         let petHolding = await petHUD.holdsHost()
+        // 有启用的定时工作流或正在驱动的定时运行时保持宿主存活，到点才能触发；
+        // 全部关闭后自然回到空闲退出。
+        let workflowHolding = await workflowScheduler.tick(host: self)
         let report = await WorkReport(
-            activeTasks: registry.activeCount + (holding ? 1 : 0) + (petHolding ? 1 : 0),
+            activeTasks: registry.activeCount + (holding ? 1 : 0) + (petHolding ? 1 : 0) + (workflowHolding ? 1 : 0),
             workers: workers.count,
             toolHosts: toolHosts.count,
             tasksByKind: registry.activeByKind

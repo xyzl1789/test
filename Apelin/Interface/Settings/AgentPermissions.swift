@@ -64,6 +64,11 @@ enum AgentPermissions {
         }
     }
 
+    /// 写给会话宿主的权限快照，连读不出来的旧规则也保留下来，不因快照而丢弃。
+    static var toolPolicyStorageSnapshot: PreservedList<AgentToolPolicy> {
+        toolPolicyStorage
+    }
+
     /// 一张策略表交给协议层随请求下发；空表返回 nil，表示不改动。
     static var toolPoliciesWire: [AgentToolPolicy]? {
         let rules = toolPolicies
