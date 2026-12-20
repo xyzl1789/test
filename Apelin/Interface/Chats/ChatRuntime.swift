@@ -1873,18 +1873,83 @@ final class ChatRuntime {
         guard records[id]?.sessionID == opened.sessionID, records[id]?.task == opened.task else {
             throw CancellationError()
         }
+        if truncate, let project = records[id]?.summary.projectName {
+            _ = try await ApelinService.app.gitCheckpointRestore(
+                projectID: project, messageID: messageID, sessionID: opened.sessionID, action: .retire
+            )
+        }
     }
 
-    /// Puts the project's code back as it was before message `messageID`'s
-    /// run. A run going is stopped first; the conversation stays.
-    func restoreCode(before messageID: UUID, in id: UUID) async throws -> GitCheckpointRestoreResponse {
+    /// Generates the controlled file impact before any restore confirmation.
+    func previewCode(before messageID: UUID, in id: UUID) async throws -> WorkspaceRollbackPreview {
         guard let project = records[id]?.summary.projectName else {
             throw ApelinError(.notFound, String(localized: "No code was saved before this message."))
         }
         if records[id]?.summary.isWorking == true {
             try await rewind(messageID, in: id, truncate: false)
         }
-        return try await ApelinService.app.gitCheckpointRestore(projectID: project, messageID: messageID)
+        let opened = try await open(id)
+        let response = try await ApelinService.app.gitCheckpointRestore(
+            projectID: project,
+            messageID: messageID,
+            sessionID: opened.sessionID,
+            preview: true,
+        )
+        guard let preview = response.workspacePreview else {
+            throw ApelinError(.conflict, "工作区没有可展示的受控恢复清单")
+        }
+        return preview
+    }
+
+    /// Applies the exact preview the user confirmed. The host rechecks it under
+    /// the project lock before changing any file.
+    func restoreCode(
+        before messageID: UUID,
+        in id: UUID,
+        confirmed preview: WorkspaceRollbackPreview,
+    ) async throws -> GitCheckpointRestoreResponse {
+        guard let project = records[id]?.summary.projectName else {
+            throw ApelinError(.notFound, String(localized: "No code was saved before this message."))
+        }
+        let opened = try await open(id)
+        return try await ApelinService.app.gitCheckpointRestore(
+            projectID: project,
+            messageID: messageID,
+            sessionID: opened.sessionID,
+            confirmedPreview: preview,
+        )
+    }
+
+    /// 完成历史收尾后归档事务；失败时保留回执，供用户单独检查和撤销。
+    func finishCodeRestore(_ messageID: UUID, in id: UUID, confirmed preview: WorkspaceRollbackPreview) async throws {
+        guard let project = records[id]?.summary.projectName, let sessionID = records[id]?.sessionID else {
+            throw ApelinError(.conflict, "恢复会话已变化，事务备份保持未收尾")
+        }
+        _ = try await ApelinService.app.gitCheckpointRestore(
+            projectID: project, messageID: messageID, sessionID: sessionID,
+            action: .finish, confirmedPreview: preview
+        )
+    }
+
+    /// 中断事务预览独立于普通文件恢复；不隐式写入工作区。
+    func interruptedCodeRestore(_ messageID: UUID, in id: UUID) async throws -> WorkspaceRollbackPreview {
+        guard let project = records[id]?.summary.projectName, let sessionID = records[id]?.sessionID else {
+            throw ApelinError(.conflict, "恢复会话不可用")
+        }
+        let response = try await ApelinService.app.gitCheckpointRestore(
+            projectID: project, messageID: messageID, sessionID: sessionID, action: .recoveryPreview
+        )
+        guard let preview = response.workspacePreview else { throw ApelinError(.conflict, "没有中断事务清单") }
+        return preview
+    }
+
+    func undoInterruptedCodeRestore(_ messageID: UUID, in id: UUID, confirmed preview: WorkspaceRollbackPreview) async throws {
+        guard let project = records[id]?.summary.projectName, let sessionID = records[id]?.sessionID else {
+            throw ApelinError(.conflict, "恢复会话不可用")
+        }
+        _ = try await ApelinService.app.gitCheckpointRestore(
+            projectID: project, messageID: messageID, sessionID: sessionID, action: .recover, confirmedPreview: preview
+        )
     }
 
     /// Gives message `messageID`, or with `reply` the reply that ends its

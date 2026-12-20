@@ -1,4 +1,5 @@
 import struct ApelinProtocol.ArchiveExtractResult
+import struct ApelinCore.WorkspaceRollbackStore
 import Foundation
 import KWWKAI
 
@@ -7,6 +8,9 @@ import KWWKAI
 /// reads also run against a read-only root outside it (`ReadOnlyRoots`).
 struct ProjectFileTools: Sendable {
     let root: ScopedRoot
+    var workspaceRollback: WorkspaceRollbackStore? = nil
+    var rollbackSessionID: String? = nil
+    var rollbackMessageID: UUID? = nil
     /// For a read-only root outside the project, the folder its paths are
     /// shown under, as the system prompt names it, so a result can be read
     /// again; nil for the project, whose paths are shown relative to it.
@@ -23,7 +27,19 @@ struct ProjectFileTools: Sendable {
     /// Writes the file through the project's canonical writer; `target` has
     /// already passed the project-root path policy.
     private func commit(_ data: Data, to target: WriteTarget, exclusive: Bool) throws {
-        try target.commit(data, exclusive: exclusive)
+        guard let workspaceRollback, let rollbackSessionID, let rollbackMessageID else {
+            try target.commit(data, exclusive: exclusive)
+            return
+        }
+        try workspaceRollback.performWrite(
+            sessionID: rollbackSessionID,
+            messageID: rollbackMessageID,
+            workspace: URL(fileURLWithPath: root.path, isDirectory: true),
+            path: root.relative(target.finalPath),
+            contents: data,
+        ) {
+            try target.commit(data, exclusive: exclusive)
+        }
     }
 
     func writeFile(_ arguments: JSONValue) throws -> String {

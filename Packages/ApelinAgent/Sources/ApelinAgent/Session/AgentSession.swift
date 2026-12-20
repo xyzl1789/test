@@ -344,6 +344,10 @@ public actor AgentSession {
             gate: gate,
             memory: memory,
             todos: todos,
+            workspaceRollback: WorkspaceRollbackStore(
+                storageRoot: configuration.dataRoot.url,
+                projectID: configuration.project.id,
+            ),
             skills: configuration.dataRoot.skills,
             readOnlyRoots: ReadOnlyRoots(installRoot: configuration.installRoot, dataRoot: configuration.dataRoot),
             record: { _ = try await log.append($0) },
@@ -1505,6 +1509,9 @@ public actor AgentSession {
                             await self?.recoverPendingHandoff(item.id)
                             await self?.runEnded()
                             return
+                        }
+                        if await self?.configuration.project.isTemporary == false {
+                            try await self?.runner.beginWorkspaceMessage(item.id)
                         }
                         try await agent.prompt(opening, images: images)
                     } catch {

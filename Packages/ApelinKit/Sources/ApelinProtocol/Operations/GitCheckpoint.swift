@@ -1,3 +1,4 @@
+import ApelinCore
 import Foundation
 
 // A project's work tree as it stood before a message's run, kept so the
@@ -52,15 +53,40 @@ public struct GitCheckpointSaveResponse: Codable, Sendable, Equatable {
 /// the restore can itself be undone. The index and HEAD stay where they
 /// are. The app's alone, after the session's run has stopped
 /// (`agentRewind` with `truncate` false or true).
+public enum WorkspaceRollbackAction: String, Codable, Sendable {
+    case finish
+    case recoveryPreview
+    case recover
+    case retire
+}
+
 public struct GitCheckpointRestoreRequest: OperationRequest {
     public typealias Response = GitCheckpointRestoreResponse
     public static let operation = AppOperation.gitCheckpointRestore
     public var projectID: String
     public var messageID: UUID
+    /// Session that created the controlled journal; required for preview/apply.
+    public var sessionID: String?
+    /// When true, return the controlled workspace impact preview only.
+    public var preview: Bool?
+    public var action: WorkspaceRollbackAction?
+    /// The exact preview shown to the user; required to apply a restore.
+    public var confirmedPreview: WorkspaceRollbackPreview?
 
-    public init(projectID: String, messageID: UUID) {
+    public init(
+        projectID: String,
+        messageID: UUID,
+        sessionID: String? = nil,
+        preview: Bool = false,
+        action: WorkspaceRollbackAction? = nil,
+        confirmedPreview: WorkspaceRollbackPreview? = nil,
+    ) {
         self.projectID = projectID
         self.messageID = messageID
+        self.sessionID = sessionID
+        self.preview = preview
+        self.action = action
+        self.confirmedPreview = confirmedPreview
     }
 }
 
@@ -72,11 +98,19 @@ public struct GitCheckpointRestoreResponse: Codable, Sendable, Equatable {
     public var written: Int
     /// Files removed.
     public var removed: Int
+    /// The controlled workspace impact, when the request asked for preview or applied it.
+    public var workspacePreview: WorkspaceRollbackPreview?
 
-    public init(backupBranch: String?, written: Int, removed: Int) {
+    public init(
+        backupBranch: String?,
+        written: Int,
+        removed: Int,
+        workspacePreview: WorkspaceRollbackPreview? = nil,
+    ) {
         self.backupBranch = backupBranch
         self.written = written
         self.removed = removed
+        self.workspacePreview = workspacePreview
     }
 }
 
@@ -85,7 +119,21 @@ public extension ApelinService {
         try await send(GitCheckpointSaveRequest(projectID: projectID, messageID: messageID))
     }
 
-    func gitCheckpointRestore(projectID: String, messageID: UUID) async throws -> GitCheckpointRestoreResponse {
-        try await send(GitCheckpointRestoreRequest(projectID: projectID, messageID: messageID))
+    func gitCheckpointRestore(
+        projectID: String,
+        messageID: UUID,
+        sessionID: String? = nil,
+        preview: Bool = false,
+        action: WorkspaceRollbackAction? = nil,
+        confirmedPreview: WorkspaceRollbackPreview? = nil,
+    ) async throws -> GitCheckpointRestoreResponse {
+        try await send(GitCheckpointRestoreRequest(
+            projectID: projectID,
+            messageID: messageID,
+            sessionID: sessionID,
+            preview: preview,
+            action: action,
+            confirmedPreview: confirmedPreview,
+        ))
     }
 }

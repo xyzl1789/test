@@ -2,6 +2,7 @@ import struct ApelinCore.MemorySnapshot
 import struct ApelinCore.MemoryStore
 import enum ApelinCore.MemoryStoreError
 import struct ApelinCore.TodoStore
+import struct ApelinCore.WorkspaceRollbackStore
 import enum ApelinProtocol.AgentMessageDelivery
 import enum ApelinProtocol.AgentToolName
 import struct ApelinProtocol.AgentDelegationBrief
@@ -49,6 +50,9 @@ actor ToolRunner {
     /// The conversation's todo list, beside the memory in the same folder: the
     /// app draws it, the agent writes it.
     let todos: TodoStore?
+    let workspaceRollback: WorkspaceRollbackStore?
+    /// The selected input's immutable id while its model run is active.
+    private(set) var workspaceMessageID: UUID?
     let skills: URL?
     /// Where the read tools reach besides the project.
     let readOnlyRoots: ReadOnlyRoots
@@ -85,6 +89,7 @@ actor ToolRunner {
         gate: ApprovalGate,
         memory: MemoryStore? = nil,
         todos: TodoStore? = nil,
+        workspaceRollback: WorkspaceRollbackStore? = nil,
         skills: URL? = nil,
         readOnlyRoots: ReadOnlyRoots = .none,
         record: (@Sendable (AgentSessionEvent) async throws -> Void)? = nil,
@@ -101,6 +106,7 @@ actor ToolRunner {
         self.gate = gate
         self.memory = memory
         self.todos = todos
+        self.workspaceRollback = workspaceRollback
         self.skills = skills
         self.readOnlyRoots = readOnlyRoots
         self.record = record
@@ -235,6 +241,18 @@ actor ToolRunner {
     /// A run ended: the next one may send its own notices.
     func turnEnded() {
         notices.turnEnded()
+        workspaceMessageID = nil
+    }
+
+    func beginWorkspaceMessage(_ messageID: UUID) throws {
+        guard workspaceMessageID == nil else { throw WorkspaceRollbackStore.Failure.refused("已有消息正在占用工作区写入边界") }
+        try workspaceRollback?.begin(sessionID: sessionID, messageID: messageID)
+        workspaceMessageID = messageID
+    }
+
+    func markWorkspaceUnsupported(_ reason: String) throws {
+        guard let messageID = workspaceMessageID else { return }
+        try workspaceRollback?.markUnsupported(sessionID: sessionID, messageID: messageID, reason: reason)
     }
 
     /// The session's answer to apelin_conversation_compact, set once it is open.
@@ -434,9 +452,11 @@ actor ToolRunner {
         try cancellation?.throwIfCancelled()
 
         if let mcp {
+            try markWorkspaceUnsupported("MCP 工具可能直接修改工作区，当前消息不可安全回滚")
             return try await mcp(arguments)
         }
         if case let .toolExtension(tool) = tool {
+            try markWorkspaceUnsupported("工具扩展可能直接修改工作区，当前消息不可安全回滚")
             return try await runExtension(tool, arguments: arguments, cancellation: cancellation)
         }
         guard case let .local(name) = tool else { throw ToolDeniedError(message: "unknown tool") }
@@ -567,6 +587,9 @@ actor ToolRunner {
     ) async throws -> AgentToolResult {
         let files = ProjectFileTools(
             root: root,
+            workspaceRollback: workspaceRollback,
+            rollbackSessionID: sessionID,
+            rollbackMessageID: workspaceMessageID,
         )
         switch name {
         case .todoList, .todoWrite:
@@ -740,6 +763,7 @@ actor ToolRunner {
             return text("SDK \(sdk.sdkID) (\(sdk.platform) \(sdk.version))\n\(output)")
 
         case .shellRun:
+            try markWorkspaceUnsupported("shell_run 未受控，当前消息不可安全回滚")
             guard let invocation = facts.command else {
                 throw ToolArgumentError("shell_run 需要 argv、command 或 script")
             }

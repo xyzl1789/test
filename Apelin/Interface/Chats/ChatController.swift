@@ -3259,6 +3259,11 @@ extension ChatController {
                 enabled: saved && canRefill,
             ) { [weak self] in self?.confirmRestore(message, messageID: messageID, conversation: true) },
             MessageActionSheet.Action(
+                title: "检查中断的工作区恢复",
+                subtitle: "查看恢复进度，并在确认后撤销部分恢复",
+                symbol: "exclamationmark.arrow.circlepath",
+            ) { [weak self] in self?.confirmInterruptedRestore(messageID: messageID) },
+            MessageActionSheet.Action(
                 title: String(localized: "Restore Conversation Only"),
                 subtitle: canRefill ? String(localized: "Keeps the code as it is and takes the chat back to before this message.") : missing,
                 symbol: "text.bubble",
@@ -3274,41 +3279,149 @@ extension ChatController {
         MessageActionSheet.present(sheet, from: self)
     }
 
-    /// Putting code back changes files on disk: asked first.
-    private func confirmRestore(_ message: ChatMessage, messageID: UUID, conversation: Bool) {
-        presentConfirmation(
-            title: "Restore Code?",
-            message: "The project's files go back to how they were before this message. What they hold now is saved on a backup branch first.",
-            confirmTitle: "Restore",
-            destructive: true,
-        ) { [weak self] in
-            self?.restore(message, messageID: messageID, conversation: conversation)
-        }
+    /// Putting code back changes files on disk: preview every path and ask with
+    /// the exact impact before a transaction starts.
+    /// 回滚相关提示是写好的中文，不是多语言目录的 key：走 UIKit 的 String 参数，
+    /// 不让 Xcode 把动态文本抽取成缺失的可本地化 key。
+    private func presentRollbackNotice(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
     }
 
-    private func restore(_ message: ChatMessage, messageID: UUID, conversation: Bool) {
+    private func presentRollbackConfirmation(
+        title: String,
+        message: String,
+        confirmTitle: String,
+        onConfirm: @escaping () -> Void,
+    ) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: confirmTitle, style: .destructive) { _ in
+            onConfirm()
+        })
+        present(alert, animated: true)
+    }
+
+    private func confirmRestore(_ message: ChatMessage, messageID: UUID, conversation: Bool) {
         guard let chat else { return }
         let chatID = chat.id
         Task {
             do {
+                let preview = try await runtime.previewCode(before: messageID, in: chatID)
+                let impact = restoreImpactText(preview)
+                guard preview.isSafeToApply else {
+                    presentRollbackNotice(title: "无法恢复", message: impact)
+                    return
+                }
+                presentRollbackConfirmation(
+                    title: "恢复代码？",
+                    message: impact,
+                    confirmTitle: "恢复",
+                ) { [weak self] in
+                    self?.restore(message, messageID: messageID, conversation: conversation, preview: preview)
+                }
+            } catch {
+                presentNotice(title: "Unable to Restore", message: error.readableMessage)
+            }
+        }
+    }
+
+    private func confirmInterruptedRestore(messageID: UUID) {
+        guard let chat else { return }
+        let chatID = chat.id
+        Task {
+            do {
+                let preview = try await runtime.interruptedCodeRestore(messageID, in: chatID)
+                let impact = restoreImpactText(preview)
+                guard preview.isSafeToApply else {
+                    presentRollbackNotice(title: "中断恢复存在冲突", message: impact)
+                    return
+                }
+                presentRollbackConfirmation(
+                    title: "撤销中断的文件恢复？",
+                    message: impact + "\n\n仅在确认后恢复事务备份。",
+                    confirmTitle: "确认撤销",
+                ) { [weak self] in
+                    Task {
+                        do {
+                            try await self?.runtime.undoInterruptedCodeRestore(messageID, in: chatID, confirmed: preview)
+                            self?.refreshRuntime()
+                        } catch {
+                            self?.presentRollbackNotice(title: "无法恢复中断事务", message: error.readableMessage)
+                        }
+                    }
+                }
+            } catch {
+                presentRollbackNotice(title: "没有可恢复的中断事务", message: error.readableMessage)
+            }
+        }
+    }
+
+    private func restoreImpactText(_ preview: WorkspaceRollbackPreview) -> String {
+        var lines = [preview.changes.isEmpty ? "受控文件没有可直接恢复的变化。" : "以下受控文件将恢复到这条消息之前："]
+        for change in preview.changes {
+            let verb: String
+            switch change.operation {
+            case .create: verb = "创建"
+            case .modify: verb = "修改"
+            case .delete: verb = "删除"
+            }
+            lines.append("• \(verb) \(change.path)")
+        }
+        if !preview.conflicts.isEmpty {
+            lines.append("\n冲突：" + preview.conflicts.map(\.path).joined(separator: "、"))
+        }
+        if !preview.unsupportedReasons.isEmpty {
+            lines.append("\n不支持：" + preview.unsupportedReasons.joined(separator: "；"))
+        }
+        if preview.changes.contains(where: { $0.operation == .delete }) {
+            lines.append("\n注意：删除操作会在删除前复核目录项与检查时的文件一致；若期间被替换，整个恢复会中止。该目录项级竞态无法完全消除，删除动作仍请谨慎确认。")
+        }
+        if let diffs = preview.diffs, !diffs.isEmpty {
+            for diff in diffs.prefix(3) {
+                let body = diff.text.split(separator: "\n").prefix(60).joined(separator: "\n")
+                lines.append("\n—— " + diff.path + " ——\n" + body)
+            }
+            if diffs.count > 3 {
+                lines.append("\n另有 \(diffs.count - 3) 个文件的差异未显示，完整路径见上方清单。")
+            }
+        }
+        lines.append("\n\n恢复前会保存可重试事务；确认后才会改变文件。")
+        return lines.joined(separator: "\n")
+    }
+
+    private func restore(
+        _ message: ChatMessage,
+        messageID: UUID,
+        conversation: Bool,
+        preview: WorkspaceRollbackPreview,
+    ) {
+        guard let chat else { return }
+        let chatID = chat.id
+        Task {
+            do {
+                // Restore files first. History is truncated only after the host
+                // accepted and completed the exact confirmed transaction.
+                let restored = try await runtime.restoreCode(before: messageID, in: chatID, confirmed: preview)
                 if conversation {
                     try await runtime.rewind(messageID, in: chatID, truncate: true)
-                }
-                let restored = try await runtime.restoreCode(before: messageID, in: chatID)
-                if conversation {
+                    try await runtime.finishCodeRestore(messageID, in: chatID, confirmed: preview)
                     refillComposer(with: message, in: chatID)
+                } else {
+                    try await runtime.finishCodeRestore(messageID, in: chatID, confirmed: preview)
                 }
-                if let branch = restored.backupBranch {
+                if restored.written == 0, restored.removed == 0 {
                     SPIndicator.present(
-                        title: String(localized: "Code Restored"),
-                        message: String(localized: "Saved what was there on the branch \(branch) first."),
+                        title: "无需恢复",
+                        message: "受控文件已经与这条消息之前一致。",
                         preset: .done,
                         haptic: .success,
                     )
                 } else {
                     SPIndicator.present(
-                        title: String(localized: "Nothing to Restore"),
-                        message: String(localized: "The code is already as it was before this message."),
+                        title: "代码已恢复",
+                        message: "恢复了 \(restored.written) 个文件，删除了 \(restored.removed) 个文件。",
                         preset: .done,
                         haptic: .success,
                     )
@@ -3399,6 +3512,32 @@ extension ChatController {
     }
 
     private func editMessage(_ message: ChatMessage, messageID: UUID, reply: Bool) {
+        guard let chat else { return }
+        let canRestore = !reply && message.hasCheckpoint && chat.projectName != nil && message.historyFiles.isEmpty
+        guard canRestore else {
+            presentEditSheet(message, messageID: messageID, reply: reply)
+            return
+        }
+        let sheet = MessageActionSheet(title: "编辑消息", preview: preview(of: message), actions: [
+            MessageActionSheet.Action(
+                title: "仅编辑文本",
+                subtitle: "只改对话里的文字，不改动工作区文件。",
+                symbol: "pencil",
+            ) { [weak self] in
+                self?.presentEditSheet(message, messageID: messageID, reply: reply)
+            },
+            MessageActionSheet.Action(
+                title: "恢复工作区后编辑重发…",
+                subtitle: "先预览并确认把文件和对话退回到这条消息之前，再在输入框里编辑发送。",
+                symbol: "arrow.counterclockwise",
+            ) { [weak self] in
+                self?.confirmRestore(message, messageID: messageID, conversation: true)
+            },
+        ])
+        MessageActionSheet.present(sheet, from: self)
+    }
+
+    private func presentEditSheet(_ message: ChatMessage, messageID: UUID, reply: Bool) {
         let sheet = EditMessageSheet(title: String(localized: "Edit Message"), text: message.text) { [weak self] text in
             self?.saveEdit(text, of: message, messageID: messageID, reply: reply)
         }
