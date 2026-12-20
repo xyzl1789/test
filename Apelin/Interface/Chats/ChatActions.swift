@@ -56,6 +56,14 @@ enum ChatActions {
         }
         // Distribute… is read off the project's own manifest each time: one
         // with no build description or script has nothing to package
+        // 工作流：这个项目本地保存的工作流定义与运行记录，按项目隔离。
+        let workflows = UIKit.UIAction(
+            title: "工作流",
+            image: UIImage(systemName: "list.bullet.rectangle"),
+        ) { [weak presenter] _ in
+            guard let presenter else { return }
+            presenter.presentPageAsFormSheet(WorkflowListController(projectName: projectName))
+        }
         Task { [weak presenter, weak anchor] in
             let project = try? await ProjectSummary.load().first { $0.name == projectName }
             guard let presenter, let anchor else {
@@ -68,7 +76,7 @@ enum ChatActions {
                 anchor: anchor,
                 distributionBlocker: (project?.buildMethod ?? .missingDescription).shortBlocker,
                 chatActions: chatActions,
-                leadingFolderActions: [git],
+                leadingFolderActions: [git, workflows],
                 onPrepareDistribution: onPrepareDistribution,
             )
             completion(assistant + ungrouped(projectActions.children) + ending)
