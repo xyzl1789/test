@@ -160,7 +160,7 @@ final class WorkflowEditorController: TableController {
     private func editName() {
         let alert = UIAlertController(title: "工作流名称", message: nil, preferredStyle: .alert)
         alert.addTextField { field in
-            field.text = draft.name
+            field.text = self.draft.name
             field.placeholder = "名称"
             field.accessibilityLabel = "工作流名称"
             field.clearButtonMode = .whileEditing
@@ -177,7 +177,7 @@ final class WorkflowEditorController: TableController {
     private func editDetail() {
         let alert = UIAlertController(title: "工作流说明", message: nil, preferredStyle: .alert)
         alert.addTextField { field in
-            field.text = draft.detail
+            field.text = self.draft.detail
             field.placeholder = "这个工作流做什么（可选）"
             field.accessibilityLabel = "工作流说明"
             field.clearButtonMode = .whileEditing

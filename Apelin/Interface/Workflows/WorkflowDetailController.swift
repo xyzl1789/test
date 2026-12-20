@@ -105,13 +105,15 @@ final class WorkflowDetailController: TableController {
         for run in runs where run.status.isActive {
             WorkflowRunner.shared.ensureDriving(runID: run.id, projectName: projectName)
         }
-        let latest = runs.first
-        latestRun = latest
+        // 有未结束的运行（运行中、等待审批、暂停、中断）时显示它的控制；
+        // 否则显示最近一次运行。这样暂停或中断的运行不会被后来的新运行盖住而无法继续或取消。
+        let control = runs.first(where: { !$0.status.isTerminal }) ?? runs.first
+        latestRun = control
 
         var sections: [(Section, [Row])] = []
         sections.append((.summary, summaryRows(definition)))
-        sections.append((.run, runRows(latest)))
-        sections.append((.steps, stepRows(definition, run: latest)))
+        sections.append((.run, runRows(control)))
+        sections.append((.steps, stepRows(definition, run: control)))
         if !runs.isEmpty {
             let rows = runs.prefix(15).map { run -> Row in
                 Row(
@@ -196,7 +198,7 @@ final class WorkflowDetailController: TableController {
                 rows.append(Row(kind: .cancel, title: "取消运行", destructive: true, selectable: true))
             }
         }
-        if run?.status.isActive != true {
+        if run == nil || run?.status.isTerminal == true {
             rows.append(Row(kind: .start, title: "运行工作流…", selectable: true))
         }
         return rows

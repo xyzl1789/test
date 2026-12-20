@@ -183,7 +183,7 @@ final class WorkflowRunner {
 
     // MARK: 驱动
 
-    private enum StepOutcome {
+    private enum StepOutcome: Equatable {
         /// 步骤已有结论（成功或失败已写入记录），外层循环继续下一步。
         case finished
         /// 被暂停、取消、中断，或任务已不存在；外层循环结束。
