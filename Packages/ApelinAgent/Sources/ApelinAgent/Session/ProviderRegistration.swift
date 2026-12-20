@@ -251,7 +251,15 @@ public enum ProviderRegistration {
         let wrapped: (any APIProvider)?
         if let provider = existing as? OpenAICompletionsProvider {
             wrapped = OpenAICompletionsProvider(
+                api: provider.api,
                 client: KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme),
+                defaultBaseURL: provider.defaultBaseURL,
+                defaultAPIKey: provider.defaultAPIKey,
+                extraHeaders: provider.extraHeaders,
+                urlBuilder: provider.urlBuilder,
+                authHeaderBuilder: provider.authHeaderBuilder,
+                bodyDecorator: provider.bodyDecorator,
+                headersDecorator: provider.headersDecorator,
             )
         } else if let provider = existing as? ResponsesProviderWithModelHeaders {
             wrapped = provider.replacingClient(KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme))
