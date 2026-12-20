@@ -75,11 +75,11 @@ final class KeyPoolController: UITableViewController {
     private func updateBackground() {
         if let failure {
             tableView.backgroundView = EmptyStateView(symbolName: "exclamationmark.triangle", title: "无法读取密钥池", text: failure)
-        } else if !loading, entries.count <= 1 {
+        } else if !loading, entries.isEmpty {
             tableView.backgroundView = EmptyStateView(
                 symbolName: "key",
-                title: "还没有额外密钥",
-                text: "点右上角的 + 添加更多 API 密钥，它们会和原始密钥按顺序轮流使用；遇到 401、429、5xx 或网络错误时自动切换到下一把。"
+                title: "密钥池为空",
+                text: "没有读到这个账号的密钥池信息，请尝试下拉刷新。"
             )
         } else {
             tableView.backgroundView = nil
@@ -95,7 +95,9 @@ final class KeyPoolController: UITableViewController {
     }
 
     override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
-        "密钥按这里显示的顺序使用；遇到 401、429、5xx 或网络错误会切换到下一把，全部失败时返回最后一次的原始错误，不会循环重试。界面只显示尾号掩码，密钥保存在系统钥匙串里，不会写入日志或错误信息。只保留原始密钥时行为与以前完全一致；账号的接口格式（Chat Completions / Responses）设置不受影响。"
+        let general = "密钥按这里显示的顺序使用；遇到 401、429、5xx 或网络错误会切换到下一把，全部失败时返回最后一次的原始错误，不会循环重试。界面只显示尾号掩码，密钥保存在系统钥匙串里，不会写入日志或错误信息。账号的接口格式（Chat Completions / Responses）设置不受影响。"
+        guard entries.count <= 1 else { return general }
+        return "当前只有原始密钥，单密钥行为与以前完全一致。点右上角的 + 添加额外 API 密钥，即可与原始密钥组成密钥池轮流使用。\n\n" + general
     }
 
     private func detailText(for entry: AgentKeyPoolEntrySummary, index: Int) -> String {

@@ -97,9 +97,7 @@ final class KeyPoolController: UITableViewController {
     override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
         let general = "密钥按这里显示的顺序使用；遇到 401、429、5xx 或网络错误会切换到下一把，全部失败时返回最后一次的原始错误，不会循环重试。界面只显示尾号掩码，密钥保存在系统钥匙串里，不会写入日志或错误信息。账号的接口格式（Chat Completions / Responses）设置不受影响。"
         guard entries.count <= 1 else { return general }
-        return "当前只有原始密钥，单密钥行为与以前完全一致。点右上角的 + 添加额外 API 密钥，即可与原始密钥组成密钥池轮流使用。
-
-" + general
+        return "当前只有原始密钥，单密钥行为与以前完全一致。点右上角的 + 添加额外 API 密钥，即可与原始密钥组成密钥池轮流使用。\n\n" + general
     }
 
     private func detailText(for entry: AgentKeyPoolEntrySummary, index: Int) -> String {
