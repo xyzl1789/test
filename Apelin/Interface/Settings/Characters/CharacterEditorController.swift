@@ -242,11 +242,11 @@ final class CharacterEditorController: UIViewController, UITextViewDelegate, PHP
             guard let image = object as? UIImage, let data = Self.downscaledJPEG(image) else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
-                pendingAvatarData = data
-                selectedSymbol = nil
-                selectedImageFilename = nil
-                avatarButton.menu = avatarMenu()
-                refreshAvatar()
+                self.pendingAvatarData = data
+                self.selectedSymbol = nil
+                self.selectedImageFilename = nil
+                self.avatarButton.menu = self.avatarMenu()
+                self.refreshAvatar()
             }
         }
     }

@@ -1679,7 +1679,7 @@ final class ChatRuntime {
             asksBeforeScreen: AgentPermissions.asksBeforeScreen,
             allowsUnlock: AgentPermissions.allowsUnlock,
             runMode: ComposerModeStore.mode(for: id).runMode,
-            toolPolicies: AgentPermissions.toolPoliciesWire,
+            toolPolicies: AgentPermissions.toolPoliciesWire ?? [],
         )
         let cards = (try? CharacterStore(root: DataFolder.app.root).list()) ?? []
         let turns = CharacterTurnPlanner.plan(
