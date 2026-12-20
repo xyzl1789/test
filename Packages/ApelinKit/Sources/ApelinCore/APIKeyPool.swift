@@ -379,7 +379,7 @@ public final class APIKeyPool: @unchecked Sendable {
 
     private func persist(keyID: String, entry: KeyPoolUsage) {
         guard let store else { return }
-        try? store.update(accountID: accountID) { state in
+        _ = try? store.update(accountID: accountID) { state in
             if let index = state.entries.firstIndex(where: { $0.id == keyID }) {
                 // 使用次数取较大值，避免别的进程写入的计数被旧快照盖回去。
                 var merged = entry
