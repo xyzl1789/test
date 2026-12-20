@@ -130,7 +130,7 @@ let package = Package(
         ),
 
         .testTarget(name: "ApelinCoreTests", dependencies: ["ApelinCore"]),
-        .testTarget(name: "ApelinProtocolTests", dependencies: ["ApelinProtocol"]),
+        .testTarget(name: "ApelinProtocolTests", dependencies: ["ApelinProtocol", "ApelinCore"]),
         .testTarget(
             name: "ApelinEnvironmentTests",
             dependencies: [
