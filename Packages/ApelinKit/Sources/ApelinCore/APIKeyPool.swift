@@ -357,6 +357,19 @@ public final class APIKeyPool: @unchecked Sendable {
         persist(keyID: keyID, entry: snapshot)
     }
 
+    /// 与已有池的条目完全相同（id、密钥、是否原始）时返回 true。
+    public func matches(entries: [APIKeyPoolEntry]) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard entries.count == keys.count else { return false }
+        for (entry, key) in zip(entries, keys) {
+            if entry.id != key.id || entry.secret != key.secret || entry.isOriginal != key.isOriginal {
+                return false
+            }
+        }
+        return true
+    }
+
     /// 使用记录快照，按池中顺序返回（没有记录的密钥也补上默认值）。
     public func usageSnapshot() -> [KeyPoolUsage] {
         lock.lock()

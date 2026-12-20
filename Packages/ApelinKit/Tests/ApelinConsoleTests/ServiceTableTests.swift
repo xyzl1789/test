@@ -287,6 +287,10 @@ final class ServiceTableTests: XCTestCase {
             return Row(reply: TaskHandle(taskID: id, kind: .signIn)) { _ = try await $0.agentSignIn(provider: .githubCopilot) }
         case .agentAPIConfiguration:
             return Row(reply: AgentAPIConfigurationResponse(values: [:])) { _ = try await $0.agentAPIConfiguration(provider: .anthropic) }
+        case .agentKeyPool:
+            return Row(reply: AgentKeyPoolResponse(accountID: "openai-compatible", entries: [])) {
+                _ = try await $0.agentKeyPool(provider: .openAICompatible)
+            }
         case .agentModelList:
             return Row(reply: AgentModelListResponse(models: ["example"])) { _ = try await $0.agentModelList(provider: .anthropic) }
         case .agentModelActivate:

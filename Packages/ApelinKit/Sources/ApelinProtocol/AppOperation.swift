@@ -139,6 +139,8 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
     /// Stops a running model connectivity probe.
     case agentModelTestCancel
     case agentAPIConfiguration
+    /// 兼容账号的 API Key 池（只回传掩码与使用统计）。
+    case agentKeyPool
     case agentModelList
     case agentModelActivate
     case agentSignIn
@@ -274,7 +276,7 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
              .agentPluginCatalog, .agentPluginDispatch, .agentPluginSync, .agentPluginReply,
              .agentClose, .agentRunCode, .agentCredentialImport, .agentAccountList, .agentSkillList,
              .agentRewritePrompt, .agentModelTest, .agentModelTestCancel, .agentProviderBalances, .agentProviderQuota, .agentCheckIn, .agentSetTraeCheckInDeviceID, .agentMCPTools,
-             .agentAPIConfiguration, .agentModelList,
+             .agentAPIConfiguration, .agentKeyPool, .agentModelList,
              .agentModelActivate, .agentSignIn, .agentSignInRespond, .agentSignInCancel, .agentSignOut,
              .agentRewind, .agentEditMessage, .agentDeleteReply, .agentFork:
             .agent
@@ -408,6 +410,7 @@ public enum AppOperation: String, Codable, CaseIterable, Sendable {
         case .agentModelTest: AgentModelTestRequest.self
         case .agentModelTestCancel: AgentModelTestCancelRequest.self
         case .agentAPIConfiguration: AgentAPIConfigurationRequest.self
+        case .agentKeyPool: AgentKeyPoolRequest.self
         case .agentModelList: AgentModelListRequest.self
         case .agentModelActivate: AgentModelActivateRequest.self
         case .agentSignIn: AgentSignInRequest.self
