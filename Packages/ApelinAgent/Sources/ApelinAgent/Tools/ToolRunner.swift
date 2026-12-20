@@ -1,6 +1,8 @@
 import struct ApelinCore.MemorySnapshot
 import struct ApelinCore.MemoryStore
 import enum ApelinCore.MemoryStoreError
+import struct ApelinCore.KnowledgeStore
+import enum ApelinCore.KnowledgeError
 import struct ApelinCore.TodoStore
 import struct ApelinCore.WorkspaceRollbackStore
 import enum ApelinProtocol.AgentMessageDelivery
@@ -47,6 +49,8 @@ actor ToolRunner {
     let digests: any ApprovalDigestStore
     let gate: ApprovalGate
     let memory: MemoryStore?
+    /// 用户本地的知识库：只读检索，apelin_knowledge_search 用。
+    let knowledge: KnowledgeStore?
     /// The conversation's todo list, beside the memory in the same folder: the
     /// app draws it, the agent writes it.
     let todos: TodoStore?
@@ -88,6 +92,7 @@ actor ToolRunner {
         digests: any ApprovalDigestStore,
         gate: ApprovalGate,
         memory: MemoryStore? = nil,
+        knowledge: KnowledgeStore? = nil,
         todos: TodoStore? = nil,
         workspaceRollback: WorkspaceRollbackStore? = nil,
         skills: URL? = nil,
@@ -105,6 +110,7 @@ actor ToolRunner {
         self.digests = digests
         self.gate = gate
         self.memory = memory
+        self.knowledge = knowledge
         self.todos = todos
         self.workspaceRollback = workspaceRollback
         self.skills = skills
@@ -622,6 +628,14 @@ actor ToolRunner {
                 throw ToolArgumentError("记忆需要非空的单行标题和非空正文，且不含 NUL 字节。")
             } catch MemoryStoreError.full {
                 throw ToolArgumentError("记忆已满（最多 \(MemoryStore.maximumRecords) 条或 \(MemoryStore.maximumContentBytes) 字节内容）。请先合并过时记录再新增。")
+            }
+
+        case .knowledgeSearch:
+            guard let knowledge else { throw ToolDeniedError(message: "知识库存储不可用。") }
+            do {
+                return try json(KnowledgeTools(store: knowledge).search(arguments))
+            } catch let error as KnowledgeError {
+                throw ToolArgumentError(error.localizedDescription)
             }
 
         case .skillRead:

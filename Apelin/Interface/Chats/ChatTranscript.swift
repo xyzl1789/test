@@ -1167,6 +1167,7 @@ struct ChatTranscript {
         case .memoryList: return String(localized: "Read memories")
         case .memorySave: return String(localized: "Save a memory")
         case .memoryDelete: return String(localized: "Delete a memory")
+        case .knowledgeSearch: return "检索知识库"
         case .skillList: return String(localized: "List skills")
         case .skillRead: return String(localized: "Read a skill")
         case .skillSave: return String(localized: "Save a skill")

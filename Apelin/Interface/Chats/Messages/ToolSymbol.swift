@@ -43,6 +43,8 @@ enum ToolSymbol {
             return "exclamationmark.triangle"
         case .memoryList, .memorySave, .memoryDelete:
             return "externaldrive"
+        case .knowledgeSearch:
+            return "books.vertical"
         case .skillList, .skillRead, .skillSave, .skillRemove:
             return "book"
         case .conversationCreate, .conversationSend, .conversationList, .conversationRead,

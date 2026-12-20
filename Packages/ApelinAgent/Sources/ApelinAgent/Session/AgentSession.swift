@@ -333,6 +333,7 @@ public actor AgentSession {
             _ = try? await log.append(event)
         }
         let memory = MemoryStore(root: configuration.dataRoot.url)
+        let knowledge = KnowledgeStore(root: configuration.dataRoot.url)
         let todos = TodoStore(root: configuration.dataRoot.url)
         let runner = ToolRunner(
             sessionID: configuration.id,
@@ -343,6 +344,7 @@ public actor AgentSession {
             digests: digests,
             gate: gate,
             memory: memory,
+            knowledge: knowledge,
             todos: todos,
             workspaceRollback: WorkspaceRollbackStore(
                 storageRoot: configuration.dataRoot.url,
