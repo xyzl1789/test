@@ -32,11 +32,16 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
     private static let textPadding: CGFloat = 12
     /// Between the sender line and what it is over.
     private static let senderSpacing: CGFloat = 4
+    /// 角色发言时上方角色头像与名字占的高度。
+    private static let characterHeaderHeight: CGFloat = 30
 
     private let bubble = MessageAccentGradientView()
     /// Over a message another conversation's agent sent: which one. A
     /// label, so VoiceOver reads it before the message.
     private let senderLabel = UILabel()
+    /// 角色发言时上方的头像与名字。
+    private let characterAvatar = UIImageView()
+    private let characterLabel = UILabel()
     /// The message this row shows: only a change to it animates, never the
     /// row taking another message out of the pool.
     private var shownID: UUID?
@@ -147,6 +152,19 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
         senderLabel.lineBreakMode = .byTruncatingTail
         senderLabel.isHidden = true
         addSubview(senderLabel)
+        characterAvatar.contentMode = .scaleAspectFill
+        characterAvatar.clipsToBounds = true
+        characterAvatar.layer.cornerRadius = 10
+        characterAvatar.tintColor = .secondaryLabel
+        characterAvatar.isAccessibilityElement = false
+        characterAvatar.isHidden = true
+        addSubview(characterAvatar)
+        characterLabel.font = Self.senderFont
+        characterLabel.adjustsFontForContentSizeCategory = true
+        characterLabel.textColor = .secondaryLabel
+        characterLabel.lineBreakMode = .byTruncatingTail
+        characterLabel.isHidden = true
+        addSubview(characterLabel)
         label.isSelectable = true
         label.delegate = self
         label.isAccessibilityElement = true
@@ -244,6 +262,10 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
         bubble.showsConversationBorder = false
         senderLabel.text = nil
         senderLabel.isHidden = true
+        characterLabel.text = nil
+        characterLabel.isHidden = true
+        characterAvatar.image = nil
+        characterAvatar.isHidden = true
         shownID = nil
         shownText = nil
         shownTextSize = nil
@@ -332,6 +354,16 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
         senderLabel.text = isUser ? message.sender : nil
         senderLabel.isHidden = senderLabel.text == nil
         senderLabel.alpha = alpha
+        let characterName = isUser ? nil : message.characterName
+        characterLabel.text = characterName
+        characterLabel.isHidden = characterName == nil
+        if let characterName {
+            characterAvatar.image = CharacterAvatarCache.image(named: characterName)
+            characterAvatar.isHidden = false
+        } else {
+            characterAvatar.image = nil
+            characterAvatar.isHidden = true
+        }
         label.isHidden = !isUser || searchBody != nil
         let usesGeneratedArtifactCards = structuredDelivery
         markdownView.isHidden = isUser || searchBody != nil || usesGeneratedArtifactCards
@@ -496,7 +528,23 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let content = bounds.inset(by: Self.insets(for: bounds.width, generatedFilesFollowing: showsGeneratedFilesCard))
+        let baseContent = bounds.inset(by: Self.insets(for: bounds.width, generatedFilesFollowing: showsGeneratedFilesCard))
+        let characterHeader: CGFloat = !isUser && !characterLabel.isHidden ? Self.characterHeaderHeight : 0
+        var content = baseContent
+        content.origin.y += characterHeader
+        content.size.height -= characterHeader
+        if characterHeader > 0 {
+            characterAvatar.frame = CGRect(x: baseContent.minX, y: baseContent.minY + 2, width: 20, height: 20)
+            characterLabel.frame = CGRect(
+                x: characterAvatar.frame.maxX + 6,
+                y: baseContent.minY + 2,
+                width: max(1, baseContent.width - 26),
+                height: ceil(Self.senderFont.lineHeight),
+            )
+        } else {
+            characterAvatar.frame = .zero
+            characterLabel.frame = .zero
+        }
         let hasText = searchBody != nil || (isUser ? label.attributedText.length > 0 : markdownText?.isEmpty == false)
         let available = Self.textWidth(for: bounds.width, user: true)
         let textSize: CGSize?
@@ -749,11 +797,12 @@ final class ChatMessageRow: ListRowView, ChatSearchRow {
         )
         let gap = textHeight > 0 && attachmentHeight > 0 ? ChatMarkdownView.blockSpacing : 0
         let senderHeight = user && message.sender != nil ? Self.senderHeight : 0
+        let characterHeight = !user && message.characterName != nil ? Self.characterHeaderHeight : 0
         let footerHeight = MessageFooterView.shows(message) ? MessageFooterView.height + footerSpacing : 0
         let generatedFilesCardHeight = !user && message.isGeneratedFiles
             ? (usesGeneratedArtifactCards ? generatedFilesCardBottomPadding : generatedFilesCardTopPadding + generatedFilesCardBottomPadding)
             : 0
-        return senderHeight + textHeight + generatedFilesCardHeight + attachmentHeight + gap + footerHeight + insets.top + insets.bottom
+        return senderHeight + characterHeight + textHeight + generatedFilesCardHeight + attachmentHeight + gap + footerHeight + insets.top + insets.bottom
     }
 
     private static var senderFont: UIFont {

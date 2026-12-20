@@ -92,6 +92,9 @@ final class ChatController: UIViewController {
         image: UIImage(systemName: "pin"), style: .plain, target: nil, action: nil,
     )
     var liveActivityPinBarButtonItem: UIBarButtonItem { liveActivityPinButton }
+    private let characterButton = UIBarButtonItem(
+        image: UIImage(systemName: "person.2.circle"), style: .plain, target: nil, action: nil,
+    )
     /// 没有消息的对话开场时，在输入框上方空白区中央显示的那行字。
     private let welcome = ChatWelcomeView()
     /// 在所有内容之下：读者选的纸或图片，画在消息列表和输入框下面，
@@ -259,7 +262,11 @@ final class ChatController: UIViewController {
         more.accessibilityLabel = String(localized: "More")
         liveActivityPinButton.target = self
         liveActivityPinButton.action = #selector(toggleLiveActivityPin)
-        navigationItem.rightBarButtonItems = [more, liveActivityPinButton]
+        characterButton.target = self
+        characterButton.action = #selector(openCharacterPicker)
+        characterButton.accessibilityLabel = "会话角色"
+        characterButton.accessibilityHint = "指定默认角色，或选择多个角色一起参与"
+        navigationItem.rightBarButtonItems = [more, liveActivityPinButton, characterButton]
         updateLiveActivityPinButton()
     }
 
@@ -304,6 +311,9 @@ final class ChatController: UIViewController {
         view.addSubview(topBlur)
 
         composer.delegate = self
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(charactersChanged), name: .charactersDidChange, object: nil,
+        )
         composer.queuePanel.onSteer = { [weak self] message in self?.changeQueue(.steer, messageID: message.id) }
         composer.queuePanel.onRemove = { [weak self] message in self?.changeQueue(.delete, messageID: message.id) }
         composer.queuePanel.onEdit = { [weak self] message in self?.editPendingMessage(message) }
@@ -1308,6 +1318,40 @@ final class ChatController: UIViewController {
         }
     }
 
+    @objc private func charactersChanged() {
+        CharacterAvatarCache.reload()
+        if let chat { updateCharacterButton(chat.id) }
+    }
+
+    private func updateCharacterButton(_ id: UUID) {
+        let binding = runtime.characterBinding(for: id)
+        let cards = (try? CharacterStore(root: DataFolder.app.root).list()) ?? []
+        var parts: [String] = []
+        if let defaultID = binding.defaultCharacterID, let card = cards.first(where: { $0.id == defaultID }) {
+            parts.append("默认：\(card.name)")
+        }
+        let participants = (binding.participantIDs ?? []).compactMap { id in cards.first { $0.id == id }?.name }
+        if !participants.isEmpty {
+            parts.append("多角色：\(participants.joined(separator: "、"))")
+        }
+        characterButton.accessibilityValue = parts.isEmpty ? "未设置" : parts.joined(separator: "；")
+    }
+
+    @objc private func openCharacterPicker() {
+        guard let chat, let runtime else { return }
+        CharacterAvatarCache.reload()
+        let picker = CharacterChatPickerController(binding: runtime.characterBinding(for: chat.id)) { [weak self] binding in
+            guard let self else { return }
+            runtime.setCharacterBinding(binding, in: chat.id)
+            updateCharacterButton(chat.id)
+        }
+        if let navigationController {
+            navigationController.pushViewController(picker, animated: true)
+        } else {
+            present(UINavigationController(rootViewController: picker), animated: true)
+        }
+    }
+
     func refreshRuntime() {
         var timing = ChatRefreshTiming("会话实时刷新")
         defer { timing.finish(count: messages.count) }
@@ -1322,6 +1366,7 @@ final class ChatController: UIViewController {
                 title = summary.displayTitle
             }
             titleView.setTitle(summary.titlePresentation, animated: view.window != nil)
+            updateCharacterButton(chat.id)
             // 预览和附件都可能改变行高。流式刷新不能在手势期间提前接管它们。
             let awaitingHistory = !historyPreviewRows.isEmpty && !runtime.historyIsReady(chat.id)
             timing.mark("历史就绪检查")

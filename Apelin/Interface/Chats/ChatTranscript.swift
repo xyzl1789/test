@@ -108,6 +108,8 @@ struct ChatTranscript {
     private var thinking: Int?
     private var thinkingStarted: Date?
     private var assistant: Int?
+    /// 当前轮次由哪个角色发言（来自提示词开头的角色标记）；没有角色时为空。
+    private var activeCharacter: String?
     private var toolRows: [String: Int] = [:]
     /// The reason the agent gave each call (`ToolReason`), by call ID: what
     /// an approval card says first.
@@ -251,12 +253,17 @@ struct ChatTranscript {
                 finishThinking(at: event.time)
                 assistant = nil
                 let messageID = Self.userMessageID(of: event) ?? id
+                let parsedCharacter = CharacterPrompt.parsePromptText(text)
+                activeCharacter = parsedCharacter.name
+                let displayText = parsedCharacter.name == nil ? text : parsedCharacter.body
                 processingSource = payload?["from"]?.stringValue.map { Self.processingLine(conversationTitle($0)) }
                 let files = Self.attachments(in: payload?["attachments"])
                 queued.removeAll { $0.id == messageID }
                 if firstRows[messageID] == nil {
-                    var message = Self.fileRow(id: messageID, role: .user, text: text, files: files, attachment: attachment)
-                    message.sender = Self.sourceLine(payload?["source"]?.stringValue)
+                    var message = Self.fileRow(id: messageID, role: .user, text: displayText, files: files, attachment: attachment)
+                    message.characterName = parsedCharacter.name
+                    message.sender = parsedCharacter.name
+                        ?? Self.sourceLine(payload?["source"]?.stringValue)
                         ?? payload?["from"]?.stringValue.map { Self.senderLine(conversationTitle($0)) }
                     message.isCooperating = payload?["from"]?.stringValue != nil
                     message.sentAt = event.time
@@ -290,9 +297,13 @@ struct ChatTranscript {
                       firstRows[messageID] == nil, !queued.contains(where: { $0.id == messageID })
                 else { break }
                 let files = Self.attachments(in: payload?["attachments"])
-                var message = Self.fileRow(id: messageID, role: .user, text: text, files: files, attachment: attachment)
+                let queuedCharacter = CharacterPrompt.parsePromptText(text)
+                let queuedText = queuedCharacter.name == nil ? text : queuedCharacter.body
+                var message = Self.fileRow(id: messageID, role: .user, text: queuedText, files: files, attachment: attachment)
+                message.characterName = queuedCharacter.name
                 message.isQueued = true
-                message.sender = Self.sourceLine(payload?["source"]?.stringValue)
+                message.sender = queuedCharacter.name
+                    ?? Self.sourceLine(payload?["source"]?.stringValue)
                     ?? payload?["from"]?.stringValue.map { Self.senderLine(conversationTitle($0)) }
                 message.isCooperating = payload?["from"]?.stringValue != nil
                 queued.append(message)
@@ -693,12 +704,18 @@ struct ChatTranscript {
         pendingMessages = values.compactMap { value in
             guard let id = value["id"]?.stringValue.flatMap(UUID.init(uuidString:)) else { return nil }
             if value["editing"]?.boolValue == true { pendingHeld.insert(id) }
+            let pendingText = value["text"]?.stringValue ?? ""
+            let pendingCharacter = CharacterPrompt.parsePromptText(pendingText)
             var message = Self.fileRow(
-                id: id, role: .user, text: value["text"]?.stringValue ?? "",
+                id: id, role: .user,
+                text: pendingCharacter.name == nil ? pendingText : pendingCharacter.body,
                 files: Self.attachments(in: value["attachments"]), attachment: attachment
             )
+            message.characterName = pendingCharacter.name
             message.isQueued = true
-            if let sender = value["sender"]?["sessionID"]?.stringValue {
+            if let character = pendingCharacter.name {
+                message.sender = character
+            } else if let sender = value["sender"]?["sessionID"]?.stringValue {
                 message.sender = Self.senderLine(conversationTitle(sender) ?? value["sender"]?["title"]?.stringValue)
             }
             message.queueDelivery = value["delivery"]?.stringValue
@@ -708,6 +725,10 @@ struct ChatTranscript {
 
     /// Adds a row to the fold's, noting where its id's first row is.
     private mutating func add(_ row: ChatMessage) {
+        var row = row
+        if let activeCharacter, row.role == .assistant, row.characterName == nil {
+            row.characterName = activeCharacter
+        }
         if firstRows[row.id] == nil {
             firstRows[row.id] = rows.count
         }

@@ -5,6 +5,8 @@ import Foundation
 struct ChatRecord: Codable, Sendable {
     var summary: ChatSummary
     var draft = ComposerDraft()
+    /// 会话与角色卡的关系：默认角色与多角色参与者；旧记录没有这个字段时保持无角色行为。
+    var characters: CharacterChatBinding?
     var sessionID: String?
     var task: TaskHandle?
     /// What the app knows about the run its last turn belongs to. The events
