@@ -315,6 +315,101 @@ public actor AccountDesk {
         return AgentAPIConfigurationResponse(values: values)
     }
 
+    /// 兼容（API 密钥）账号的密钥池：读取、追加或移除额外密钥。
+    /// 原始密钥仍是 `access`，额外密钥存在同一把钥匙串凭据的 `extras["keyPool"]` 里，
+    /// 接口格式等其它 extras 原样保留；回复只带掩码与使用统计，错误里不出现密钥。
+    public func keyPool(
+        _ request: AgentKeyPoolRequest,
+        dataRoot: ApelinDataRoot? = nil,
+    ) async throws -> AgentKeyPoolResponse {
+        let accountID = try Self.validatedAccountID(request.accountID, for: request.provider)
+        // 先等同账号在途的钥匙串写入结束，再读取当前凭据。
+        if let previous = credentialWrites[accountID]?.task { _ = await previous.result }
+        guard let current = try await store.credentials(for: accountID) else {
+            throw ApelinError(.notFound, "没有找到已保存的 API 配置，请先登录该供应商。")
+        }
+        guard ProviderModels.usesAPIKey(request.provider, credentials: current) else {
+            throw ApelinError(.badRequest, "只有使用 API 密钥的账号可以设置密钥池。")
+        }
+        let extrasValue: String? = if case let .string(value)? = current.extras[APIKeyPoolCodec.extrasKey] {
+            value
+        } else {
+            nil
+        }
+        var entries = APIKeyPoolCodec.entries(original: current.access, extrasValue: extrasValue)
+        var changed = false
+
+        if let remove = request.remove, !remove.isEmpty {
+            let ids = Set(remove)
+            guard !ids.contains(APIKeyPoolCodec.originalID) else {
+                throw ApelinError(.badRequest, "原始密钥不能从密钥池移除；请通过编辑配置或退出登录来更换原始密钥。")
+            }
+            let known = Set(entries.filter { !$0.isOriginal }.map(\.id))
+            guard ids.isSubset(of: known) else {
+                throw ApelinError(.notFound, "要移除的密钥不在这个密钥池里。")
+            }
+            entries.removeAll { ids.contains($0.id) }
+            changed = true
+        }
+
+        if let additions = request.add, !additions.isEmpty {
+            var knownSecrets = Set(entries.map(\.secret))
+            for raw in additions {
+                guard entries.count < APIKeyPoolCodec.maximumPoolSize else {
+                    throw ApelinError(.badRequest, "密钥池最多保存 \(APIKeyPoolCodec.maximumPoolSize) 把密钥。")
+                }
+                guard let secret = APIKeyPoolCodec.validatedSecret(raw) else {
+                    throw ApelinError(.badRequest, "请输入不含空格或换行的有效 API 密钥。")
+                }
+                guard !knownSecrets.contains(secret) else { continue }
+                let id = APIKeyPoolCodec.newID(existing: Set(entries.map(\.id)))
+                entries.append(APIKeyPoolEntry(id: id, secret: secret, isOriginal: false))
+                knownSecrets.insert(secret)
+                changed = true
+            }
+        }
+
+        if changed {
+            var updated = current
+            if let encoded = APIKeyPoolCodec.extrasValue(for: entries) {
+                updated.extras[APIKeyPoolCodec.extrasKey] = .string(encoded)
+            } else {
+                updated.extras.removeValue(forKey: APIKeyPoolCodec.extrasKey)
+            }
+            let previous = credentialWrites[accountID]?.task
+            let writeID = UUID()
+            let write = Task { [store] in
+                if let previous { _ = await previous.result }
+                try await store.store(updated, for: accountID)
+            }
+            credentialWrites[accountID] = (writeID, write)
+            defer {
+                if credentialWrites[accountID]?.id == writeID { credentialWrites[accountID] = nil }
+            }
+            try await write.value
+        }
+
+        let keyStore = KeyPoolStore(root: (dataRoot ?? ApelinDataRoot.current).url)
+        let saved = keyStore.state(for: accountID)
+        var usageByID: [String: KeyPoolUsage] = [:]
+        for usage in saved?.entries ?? [] {
+            usageByID[usage.id] = usage
+        }
+        let summaries = entries.map { entry -> AgentKeyPoolEntrySummary in
+            let usage = usageByID[entry.id]
+            return AgentKeyPoolEntrySummary(
+                id: entry.id,
+                masked: entry.masked,
+                isOriginal: entry.isOriginal,
+                useCount: usage?.useCount ?? 0,
+                lastUsedAt: usage?.lastUsedAt,
+                lastFailureReason: usage?.lastFailure?.reason,
+                lastFailureAt: usage?.lastFailure?.at,
+            )
+        }
+        return AgentKeyPoolResponse(accountID: accountID, entries: summaries)
+    }
+
     /// 只允许为指定 Trae CN OAuth 账号设置官方 DID；不会读取或返回完整凭据。
     public func setTraeCNCheckInDeviceID(_ input: String?, accountID requested: String,
                                        dataRoot: ApelinDataRoot? = nil) async throws {

@@ -1669,11 +1669,35 @@ final class ChatRuntime {
         pending: PendingSend,
     ) async throws {
         guard records[id] != nil, !pending.isWithdrawn else { throw CancellationError() }
+        let baseSelected = selection ?? ComposerModelSelection.selection(for: id)
+        let baseInjection = Preferences.PromptInjection.forPrompt(
+            model: baseSelected?.model,
+            project: records[id]?.summary.projectName,
+        )
+        let permission = CharacterTurnPermission(
+            approvalMode: AgentPermissions.mode,
+            asksBeforeScreen: AgentPermissions.asksBeforeScreen,
+            allowsUnlock: AgentPermissions.allowsUnlock,
+            runMode: ComposerModeStore.mode(for: id).runMode,
+            toolPolicies: AgentPermissions.toolPoliciesWire ?? [],
+        )
+        let cards = (try? CharacterStore(root: DataFolder.app.root).list()) ?? []
+        let turns = CharacterTurnPlanner.plan(
+            text: draft.text,
+            cards: cards,
+            binding: records[id]?.characters,
+            basePromptInjection: baseInjection,
+            permission: permission,
+        )
+        let firstTurn = turns[0]
+        let firstPromptText = draft.attachments.isEmpty && !draft.text.isEmpty ? firstTurn.promptText : nil
         let (opened, sentWithOpen) = try await open(
             id,
             selection: selection,
-            initialPrompt: draft.attachments.isEmpty && !draft.text.isEmpty ? draft.text : nil,
+            initialPrompt: firstPromptText,
             sender: pending,
+            promptInjectionOverride: firstTurn.promptInjection,
+            modelOverride: firstTurn.model,
         )
         guard records[id]?.sessionID == opened.sessionID, records[id]?.task == opened.task else {
             throw CancellationError()
@@ -1716,27 +1740,24 @@ final class ChatRuntime {
             _ = try await ApelinService.app.send(
                 AgentPromptRequest(
                     sessionID: opened.sessionID,
-                    text: draft.text,
+                    text: firstTurn.promptText,
                     messageID: draft.id,
                     attachments: inputs,
                     provider: selected?.provider,
                     accountID: selected?.storeID,
-                    model: selected?.model,
+                    model: firstTurn.model ?? selected?.model,
                     modelDefaults: Preferences.DefaultModels.wire,
                     reasoningEffort: selected?.effort,
                     serviceTier: selected?.tier,
                     modelLimits: selected?.limits,
                     continueOnNetworkFailure: AutoAssistantPolicy.current(for: id).continueOnNetworkFailure,
-                    approvalMode: AgentPermissions.mode,
-                    asksBeforeScreen: AgentPermissions.asksBeforeScreen,
-                    allowsUnlock: AgentPermissions.allowsUnlock,
-                    toolPolicies: AgentPermissions.toolPoliciesWire,
-                    runMode: ComposerModeStore.mode(for: id).runMode,
-                    promptInjection: Preferences.PromptInjection.forPrompt(
-                        model: selected?.model,
-                        project: records[id]?.summary.projectName,
-                    ),
-                    modelParameters: ModelParameters.values(for: selected?.provider, storeID: selected?.storeID, model: selected?.model).wire,
+                    approvalMode: firstTurn.permission.approvalMode,
+                    asksBeforeScreen: firstTurn.permission.asksBeforeScreen,
+                    allowsUnlock: firstTurn.permission.allowsUnlock,
+                    toolPolicies: firstTurn.permission.toolPolicies,
+                    runMode: firstTurn.permission.runMode,
+                    promptInjection: firstTurn.promptInjection,
+                    modelParameters: ModelParameters.values(for: selected?.provider, storeID: selected?.storeID, model: firstTurn.model ?? selected?.model).wire,
                     expectedTask: opened.task.taskID,
                 ),
                 descriptors: descriptors,
@@ -1748,6 +1769,49 @@ final class ChatRuntime {
             throw CancellationError()
         }
         records[id]?.summary.nameAfterFirstMessage(text: draft.text, attachmentName: draft.attachments.first?.name)
+        changed(id)
+        // 多角色协作：其余角色依次用自己的人设与权限（与第一轮相同）发言。
+        if turns.count > 1, !pending.isWithdrawn {
+            for turn in turns.dropFirst() {
+                guard !pending.isWithdrawn else { break }
+                _ = try await ApelinService.app.send(
+                    AgentPromptRequest(
+                        sessionID: opened.sessionID,
+                        text: turn.promptText,
+                        messageID: UUID(),
+                        attachments: [],
+                        provider: selected?.provider,
+                        accountID: selected?.storeID,
+                        model: turn.model ?? selected?.model,
+                        modelDefaults: Preferences.DefaultModels.wire,
+                        reasoningEffort: selected?.effort,
+                        serviceTier: selected?.tier,
+                        modelLimits: selected?.limits,
+                        continueOnNetworkFailure: AutoAssistantPolicy.current(for: id).continueOnNetworkFailure,
+                        approvalMode: turn.permission.approvalMode,
+                        asksBeforeScreen: turn.permission.asksBeforeScreen,
+                        allowsUnlock: turn.permission.allowsUnlock,
+                        toolPolicies: turn.permission.toolPolicies,
+                        runMode: turn.permission.runMode,
+                        promptInjection: turn.promptInjection,
+                        modelParameters: ModelParameters.values(for: selected?.provider, storeID: selected?.storeID, model: turn.model ?? selected?.model).wire,
+                        expectedTask: opened.task.taskID,
+                    ),
+                    descriptors: [],
+                )
+            }
+        }
+    }
+
+    /// 会话当前的角色绑定；没有设置时返回空绑定。
+    func characterBinding(for id: UUID) -> CharacterChatBinding {
+        records[id]?.characters ?? CharacterChatBinding()
+    }
+
+    /// 更新会话的角色绑定并保存（空绑定写回 nil，保持旧记录形状）。
+    func setCharacterBinding(_ binding: CharacterChatBinding, in id: UUID) {
+        guard records[id] != nil else { return }
+        records[id]?.characters = binding.isEmpty ? nil : binding
         changed(id)
     }
 
@@ -2197,6 +2261,8 @@ final class ChatRuntime {
         selection: ComposerModelSelection?,
         initialPrompt: String?,
         sender: PendingSend?,
+        promptInjectionOverride: String? = nil,
+        modelOverride: String? = nil,
     ) async throws -> (response: AgentOpenResponse, sentWithOpen: Bool) {
         if let pending = opening[id] {
             return (try await pending.value, false)
@@ -2216,21 +2282,22 @@ final class ChatRuntime {
         let isFreshSession = record.sessionID == nil
         let prompt = isFreshSession && sender != nil ? initialPrompt : nil
         let mode = AgentPermissions.mode
+        let effectiveModel = modelOverride ?? selected?.model
         let request = AgentOpenRequest(
             projectName: record.summary.projectName,
             temporaryID: record.summary.projectName == nil ? id.uuidString : nil,
             sessionID: record.sessionID,
             provider: selected?.provider,
             accountID: selected?.storeID,
-            model: selected?.model,
+            model: effectiveModel,
             modelDefaults: Preferences.DefaultModels.wire,
             approvalMode: mode,
             asksBeforeScreen: AgentPermissions.asksBeforeScreen,
             allowsUnlock: AgentPermissions.allowsUnlock,
             reasoningEffort: selected?.effort,
             serviceTier: selected?.tier,
-            modelParameters: ModelParameters.values(for: selected?.provider, storeID: selected?.storeID, model: selected?.model).wire,
-            promptInjection: Preferences.PromptInjection.wire(for: selected?.model, project: record.summary.projectName),
+            modelParameters: ModelParameters.values(for: selected?.provider, storeID: selected?.storeID, model: effectiveModel).wire,
+            promptInjection: promptInjectionOverride ?? Preferences.PromptInjection.wire(for: selected?.model, project: record.summary.projectName),
             mcpServers: Preferences.MCPServers.wire,
             modelLimits: selected?.limits,
             continueOnNetworkFailure: AutoAssistantPolicy.current(for: id).continueOnNetworkFailure,

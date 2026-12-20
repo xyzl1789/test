@@ -85,6 +85,8 @@ struct ChatMessage: Identifiable, Hashable {
     /// A user message another conversation's agent sent: the line shown
     /// over the bubble naming that conversation.
     var sender: String?
+    /// 角色发言的角色名（来自消息开头的角色标记），用于显示角色名与头像。
+    var characterName: String?
     /// The message came from another conversation's agent, or is the host's
     /// report about one. It is shown as one quiet row that opens its text,
     /// not as a bubble of the reader's own.

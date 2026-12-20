@@ -340,6 +340,11 @@ public enum AgentWorker {
             await WorkerMain.serve(AgentAPIConfigurationRequest.self, request) { query in
                 try await accounts.apiConfiguration(for: query.provider, accountID: query.accountID)
             }
+        case .agentKeyPool:
+            await WorkerMain.serve(AgentKeyPoolRequest.self, request) { update in
+                let home = URL(fileURLWithPath: context.assignment.home, isDirectory: true)
+                return try await accounts.keyPool(update, dataRoot: ApelinDataRoot(home: home))
+            }
         case .agentSetTraeCheckInDeviceID:
             await WorkerMain.serve(AgentSetTraeCheckInDeviceIDRequest.self, request) { update in
                 let home = URL(fileURLWithPath: context.assignment.home, isDirectory: true)

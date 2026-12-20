@@ -239,6 +239,10 @@ public actor ConsoleRunner {
         guard operation != .agentAPIConfiguration else {
             throw ApelinError(.denied, "API configuration is available only in the provider editing form.")
         }
+        // 密钥池里的密钥同样只能由设置界面添加或移除。
+        guard operation != .agentKeyPool else {
+            throw ApelinError(.denied, "API key pools are managed only in Settings.")
+        }
         // A script and its output are plain files; a git token goes in
         // only through Settings ▸ Git.
         guard operation != .gitCredentialSet else {

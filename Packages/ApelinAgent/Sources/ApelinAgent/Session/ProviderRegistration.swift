@@ -1,3 +1,4 @@
+import ApelinCore
 import ApelinProtocol
 import Foundation
 import KWWKAI
@@ -26,8 +27,14 @@ public enum ProviderRegistration {
                 parameters: parameters,
             )
             await APIRegistry.shared.register(OpenAICompletionsProvider(), scope: model.provider)
-            return ResolvedAuth(model: model, modelLabel: "\(model.name) from DeepSeek", authResolver: { _, _ in
-                ResolvedProviderAuth(token: credentials.access, scheme: .bearer)
+            let pool = keyPool(for: credentials, storeID: storeID)
+            let finalModel = if let pool {
+                await applyingKeyPool(model, storeID: storeID, scheme: .bearer, pool: pool)
+            } else {
+                model
+            }
+            return ResolvedAuth(model: finalModel, modelLabel: "\(model.name) from DeepSeek", authResolver: { _, _ in
+                ResolvedProviderAuth(token: pool?.key(atOffset: 0).secret ?? credentials.access, scheme: .bearer)
             })
         }
         let registered: ResolvedAuth? = if CredentialProviderID.endpointNumber(baseStoreID) != nil {
@@ -198,16 +205,105 @@ public enum ProviderRegistration {
         } else {
             scheme = Self.apiKeyAuthScheme(for: baseStoreID)
         }
+        // 兼容账号的 API Key 池：只有池里有第二把密钥时才启用轮换，单密钥行为不变。
+        let pool = azure ? nil : keyPool(for: credentials, storeID: storeID)
+        let finalModel = if let pool {
+            await applyingKeyPool(model, storeID: storeID, scheme: scheme, pool: pool)
+        } else {
+            model
+        }
         // API 密钥绑定到本次解析，其他账号或辅助请求不能覆盖在途请求的密钥。
         return ResolvedAuth(
-            model: model,
+            model: finalModel,
             modelLabel: resolved.modelLabel,
             authResolver: { _, _ in
-                ResolvedProviderAuth(token: credentials.access, scheme: scheme)
+                ResolvedProviderAuth(token: pool?.key(atOffset: 0).secret ?? credentials.access, scheme: scheme)
             },
             providerSlots: resolved.providerSlots,
             authResolvers: resolved.authResolvers,
         )
+    }
+
+    /// 读取凭据里的密钥池；只有 API 密钥账号且池中多于一把密钥时才启用。
+    static func keyPool(for credentials: OAuthCredentials, storeID: String) -> APIKeyPool? {
+        guard credentials.refresh.isEmpty else { return nil }
+        let extrasValue: String? = if case let .string(value)? = credentials.extras[APIKeyPoolCodec.extrasKey] {
+            value
+        } else {
+            nil
+        }
+        let entries = APIKeyPoolCodec.entries(original: credentials.access, extrasValue: extrasValue)
+        guard entries.count > 1 else { return nil }
+        return KeyPoolRuntime.shared.pool(accountID: storeID, entries: entries)
+    }
+
+    /// 给本次解析注册独立作用域的传输，HTTP 客户端换成按密钥池轮换的包装；
+    /// 原始作用域与其他账号的传输保持不变。
+    static func applyingKeyPool(
+        _ original: Model,
+        storeID: String,
+        scheme: AuthScheme,
+        pool: APIKeyPool,
+    ) async -> Model {
+        guard let existing = await APIRegistry.shared.provider(scope: original.provider, api: original.api) else {
+            return original
+        }
+        let wrapped: (any APIProvider)?
+        if let provider = existing as? OpenAICompletionsProvider {
+            wrapped = OpenAICompletionsProvider(
+                api: provider.api,
+                client: KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme),
+                defaultBaseURL: provider.defaultBaseURL,
+                defaultAPIKey: provider.defaultAPIKey,
+                extraHeaders: provider.extraHeaders,
+                urlBuilder: provider.urlBuilder,
+                authHeaderBuilder: provider.authHeaderBuilder,
+                bodyDecorator: provider.bodyDecorator,
+                headersDecorator: provider.headersDecorator,
+            )
+        } else if let provider = existing as? ResponsesProviderWithModelHeaders {
+            wrapped = provider.replacingClient(KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme))
+        } else if let provider = existing as? OpenAIResponsesProvider {
+            wrapped = OpenAIResponsesProvider(
+                api: provider.api,
+                client: KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme),
+                webSocketClient: provider.webSocketClient,
+                defaultBaseURL: provider.defaultBaseURL,
+                defaultAPIKey: provider.defaultAPIKey,
+                extraHeaders: provider.extraHeaders,
+                bodyOverrides: provider.bodyOverrides,
+                urlBuilder: provider.urlBuilder,
+                webSocketURLBuilder: provider.webSocketURLBuilder,
+                maxWebSocketFailures: provider.maxWebSocketFailures,
+                authHeaderBuilder: provider.authHeaderBuilder,
+                webSocketEndpoints: provider.webSocketEndpoints,
+            )
+        } else if let provider = existing as? AnthropicProvider {
+            wrapped = AnthropicProvider(
+                api: provider.api,
+                client: KeyPoolHTTPClient(inner: provider.client, pool: pool, scheme: scheme),
+                defaultBaseURL: provider.defaultBaseURL,
+                defaultAPIKey: provider.defaultAPIKey,
+                apiVersion: provider.apiVersion,
+                extraHeaders: provider.extraHeaders,
+                authHeaderBuilder: provider.authHeaderBuilder,
+                systemPromptPrefix: provider.systemPromptPrefix,
+                maximumOutputTokens: provider.maximumOutputTokens,
+                modelIDTransform: provider.modelIDTransform,
+                compatTransform: provider.compatTransform,
+            )
+        } else {
+            wrapped = nil
+        }
+        guard let wrapped else { return original }
+        let scope = "\(original.provider)-keypool-\(storeID)"
+        await APIRegistry.shared.register(wrapped, scope: scope)
+        var model = original
+        var compatibility = model.compat ?? ModelCompat()
+        compatibility.behavesLikeProvider = original.behaviorProvider
+        model.compat = compatibility
+        model.provider = scope
+        return model
     }
 
     static func wireOverride(_ value: String?, baseStoreID: String, azure: Bool) -> String? {

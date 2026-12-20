@@ -383,6 +383,63 @@ public struct AgentSetTraeCheckInDeviceIDRequest: OperationRequest {
     }
 }
 
+/// 兼容账号的 API Key 池：在原密钥之外添加或移除额外密钥，回复只带掩码与使用统计，
+/// 绝不回传密钥本身。`add` 追加新密钥；`remove` 按条目 id 移除额外密钥（原始密钥不可移除）。
+public struct AgentKeyPoolRequest: OperationRequest {
+    public typealias Response = AgentKeyPoolResponse
+    public static let operation = AppOperation.agentKeyPool
+    public var provider: AgentProvider
+    public var accountID: String?
+    public var add: [String]?
+    public var remove: [String]?
+
+    public init(provider: AgentProvider, accountID: String? = nil, add: [String]? = nil, remove: [String]? = nil) {
+        self.provider = provider
+        self.accountID = accountID
+        self.add = add
+        self.remove = remove
+    }
+}
+
+/// 密钥池里一条密钥的展示信息：只有掩码与使用统计，没有密钥本身。
+public struct AgentKeyPoolEntrySummary: Codable, Sendable, Equatable {
+    public var id: String
+    public var masked: String
+    public var isOriginal: Bool
+    public var useCount: Int
+    public var lastUsedAt: Date?
+    public var lastFailureReason: String?
+    public var lastFailureAt: Date?
+
+    public init(
+        id: String,
+        masked: String,
+        isOriginal: Bool,
+        useCount: Int = 0,
+        lastUsedAt: Date? = nil,
+        lastFailureReason: String? = nil,
+        lastFailureAt: Date? = nil,
+    ) {
+        self.id = id
+        self.masked = masked
+        self.isOriginal = isOriginal
+        self.useCount = useCount
+        self.lastUsedAt = lastUsedAt
+        self.lastFailureReason = lastFailureReason
+        self.lastFailureAt = lastFailureAt
+    }
+}
+
+public struct AgentKeyPoolResponse: Codable, Sendable, Equatable {
+    public var accountID: String
+    public var entries: [AgentKeyPoolEntrySummary]
+
+    public init(accountID: String = "", entries: [AgentKeyPoolEntrySummary] = []) {
+        self.accountID = accountID
+        self.entries = entries
+    }
+}
+
 public struct AgentModelListRequest: OperationRequest {
     public typealias Response = AgentModelListResponse
     public static let operation = AppOperation.agentModelList
@@ -519,6 +576,15 @@ public extension ApelinService {
 
     func agentAPIConfiguration(provider: AgentProvider, accountID: String? = nil) async throws -> AgentAPIConfigurationResponse {
         try await send(AgentAPIConfigurationRequest(provider: provider, accountID: accountID))
+    }
+
+    func agentKeyPool(
+        provider: AgentProvider,
+        accountID: String? = nil,
+        add: [String]? = nil,
+        remove: [String]? = nil,
+    ) async throws -> AgentKeyPoolResponse {
+        try await send(AgentKeyPoolRequest(provider: provider, accountID: accountID, add: add, remove: remove))
     }
 
     func agentSetTraeCheckInDeviceID(accountID: String, deviceID: String?) async throws {

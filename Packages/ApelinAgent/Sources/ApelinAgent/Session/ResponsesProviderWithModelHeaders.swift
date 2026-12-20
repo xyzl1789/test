@@ -20,8 +20,30 @@ public final class ResponsesProviderWithModelHeaders:
         self.inner = inner
     }
 
+    /// 用换过 HTTP 客户端的传输重建包装（API Key 池轮换时使用），其余参数原样保留。
+    func replacingClient(_ client: any HTTPClient) -> ResponsesProviderWithModelHeaders {
+        ResponsesProviderWithModelHeaders(inner: OpenAIResponsesProvider(
+            api: inner.api,
+            client: client,
+            webSocketClient: inner.webSocketClient,
+            defaultBaseURL: inner.defaultBaseURL,
+            defaultAPIKey: inner.defaultAPIKey,
+            extraHeaders: inner.extraHeaders,
+            bodyOverrides: inner.bodyOverrides,
+            urlBuilder: inner.urlBuilder,
+            webSocketURLBuilder: inner.webSocketURLBuilder,
+            maxWebSocketFailures: inner.maxWebSocketFailures,
+            authHeaderBuilder: inner.authHeaderBuilder,
+            webSocketEndpoints: inner.webSocketEndpoints,
+        ))
+    }
+
     public var api: String {
         inner.api
+    }
+
+    var client: any HTTPClient {
+        inner.client
     }
 
     public func stream(

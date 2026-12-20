@@ -446,6 +446,15 @@ final class ModelProvidersController: TableController, UISearchResultsUpdating {
                 self?.editTraeCheckInDeviceID(account)
             })
         }
+        if account.signedIn && account.isAPIKeyAccount {
+            actions.append(UIAction(
+                title: "密钥池…",
+                image: UIImage(systemName: "key"),
+            ) { [weak self] _ in
+                guard let self else { return }
+                presentPageAsFormSheet(KeyPoolController(provider: account.provider, accountID: account.storeID))
+            })
+        }
         actions.append(contentsOf: [
             UIAction(
                 title: String(localized: "Edit"),

@@ -45,6 +45,8 @@ final class SettingsViewController: TableController {
         case memories
         /// 设置 ▸ Agent ▸ 知识库：本地知识空间、文档导入与检索测试。
         case knowledge
+        /// 设置 ▸ Agent ▸ 角色卡：角色名称、头像、人设与绑定模型。
+        case characters
         case skills
         case toolchain
         case sdks
@@ -78,6 +80,7 @@ final class SettingsViewController: TableController {
             case .checkIn: "checkIn"
             case .memories: "memories"
             case .knowledge: "knowledge"
+            case .characters: "characters"
             case .skills: "skills"
             case .lurosPlugins: "plugins"
             case .toolchain: "toolchain"
@@ -146,6 +149,7 @@ final class SettingsViewController: TableController {
                 case .petHUD: LPLoadEnabled() ? "已开启" : "已关闭"
                 case .memories: memorySummary
                 case .knowledge: knowledgeSummary
+                case .characters: charactersSummary
                 case .lurosPlugins: pluginSummary
                 default: nil
                 }
@@ -158,8 +162,10 @@ final class SettingsViewController: TableController {
 
     @objc private dynamic var memorySummary: String?
     @objc private dynamic var knowledgeSummary: String?
+    @objc private dynamic var charactersSummary: String?
     private var loader: Task<Void, Never>?
     private var knowledgeLoader: Task<Void, Never>?
+    private var charactersLoader: Task<Void, Never>?
     /// 新版插件的启用数量，不读取旧插件记录或授权。
     private var pluginSummary: String? {
         let enabledCount = PluginStore.shared.installedPlugins().filter(\.enabled).count
@@ -204,6 +210,7 @@ final class SettingsViewController: TableController {
         NotificationCenter.default.addObserver(self, selector: #selector(updateRows), name: .apelinPluginUISlotsDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateRows), name: .apelinPluginsDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateRows), name: .checkInChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(loadCharactersSummary), name: .charactersDidChange, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -212,12 +219,13 @@ final class SettingsViewController: TableController {
         updateRows()
         loadMemorySummary()
         loadKnowledgeSummary()
+        loadCharactersSummary()
     }
 
     private func rows(in section: Section) -> [Row] {
         let base: [Row] = switch section {
         case .chat: [.preferences]
-        case .agent: [.modelProviders, .defaultModels, .permissionMode, .promptInjection, .mcpServers, .autoAssistant, .usageStats, .checkIn, .memories, .knowledge, .skills, .lurosPlugins]
+        case .agent: [.modelProviders, .defaultModels, .permissionMode, .promptInjection, .characters, .mcpServers, .autoAssistant, .usageStats, .checkIn, .memories, .knowledge, .skills, .lurosPlugins]
         case .environment: [.toolchain, .sdks, .android, .developmentTools, .apps, .templates]
         case .other: [.storage, .git, .clawBot, .foregroundBackground, .petHUD]
         case .about: [.about]
@@ -260,6 +268,17 @@ final class SettingsViewController: TableController {
             let count = await Task.detached { store.documentFileCount() }.value
             guard !Task.isCancelled, let self else { return }
             knowledgeSummary = count > 0 ? count.formatted() : nil
+            updateRows()
+        }
+    }
+
+    @objc private dynamic func loadCharactersSummary() {
+        charactersLoader?.cancel()
+        let store = CharacterStore(root: DataFolder.app.root)
+        charactersLoader = Task { [weak self] in
+            let count = await Task.detached { (try? store.list().count) ?? 0 }.value
+            guard !Task.isCancelled, let self else { return }
+            charactersSummary = count > 0 ? "\(count) 张角色卡" : nil
             updateRows()
         }
     }
@@ -359,6 +378,9 @@ final class SettingsViewController: TableController {
         case .knowledge:
             content.text = "知识库"
             content.leadingGlyph(.knowledge)
+        case .characters:
+            content.text = "角色卡"
+            content.leadingGlyph(.characters)
         case .skills:
             content.text = String(localized: "Skills")
             content.leadingGlyph(.skills)
@@ -441,6 +463,7 @@ final class SettingsViewController: TableController {
         case .checkIn: page = CheckInController()
         case .memories: page = MemoriesController()
         case .knowledge: page = KnowledgeController()
+        case .characters: page = CharactersController()
         case .skills: page = SkillsController()
         case .toolchain: page = ToolchainController()
         case .sdks: page = SDKListController()
