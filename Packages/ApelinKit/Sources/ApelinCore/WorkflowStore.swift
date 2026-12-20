@@ -1,4 +1,17 @@
+import Darwin
 import Foundation
+
+/// 写入文件后要归属的用户与组。会话宿主以 root 写入主应用的共享工作流目录时
+/// 使用 mobile（501:501），这样主应用仍能改写或删除这些文件。
+public struct WorkflowFileOwner: Sendable, Equatable {
+    public var uid: UInt32
+    public var gid: UInt32
+
+    public init(uid: UInt32, gid: UInt32) {
+        self.uid = uid
+        self.gid = gid
+    }
+}
 
 public enum WorkflowStoreError: Error, Equatable, LocalizedError, Sendable {
     case invalidProject(String)
@@ -39,13 +52,15 @@ public struct WorkflowStore: Sendable {
 
     public let root: URL
     public let projectName: String
+    public let fileOwner: WorkflowFileOwner?
 
-    public init(root: URL, projectName: String) throws {
+    public init(root: URL, projectName: String, fileOwner: WorkflowFileOwner? = nil) throws {
         guard ProjectName.validate(projectName) == nil else {
             throw WorkflowStoreError.invalidProject(projectName)
         }
         self.root = root
         self.projectName = projectName
+        self.fileOwner = fileOwner
     }
 
     public var projectDirectory: URL {
@@ -58,6 +73,18 @@ public struct WorkflowStore: Sendable {
 
     private var runsDirectory: URL {
         projectDirectory.appendingPathComponent("runs", isDirectory: true)
+    }
+
+    private var schedulesDirectory: URL {
+        projectDirectory.appendingPathComponent("schedules", isDirectory: true)
+    }
+
+    /// 主应用保存定时配置前调用，提前建好本项目的作用域目录（含调度状态目录），
+    /// 让会话宿主之后写入运行记录与调度状态时不必自己新建目录。
+    public func ensureProjectDirectories() throws {
+        try ensureDirectory(definitionsDirectory)
+        try ensureDirectory(runsDirectory)
+        try ensureDirectory(schedulesDirectory)
     }
 
     // MARK: 定义
@@ -106,6 +133,7 @@ public struct WorkflowStore: Sendable {
         } catch {
             throw WorkflowStoreError.io
         }
+        applyOwner(to: url)
     }
 
     public func deleteDefinition(id: UUID) throws {
@@ -183,6 +211,7 @@ public struct WorkflowStore: Sendable {
         } catch {
             throw WorkflowStoreError.io
         }
+        applyOwner(to: url)
         pruneRuns(workflowID: run.workflowID)
     }
 
@@ -227,6 +256,68 @@ public struct WorkflowStore: Sendable {
         }
     }
 
+    // MARK: 调度状态
+
+    /// 这个项目里所有可读的定时调度状态。
+    public func scheduleStates() -> [WorkflowScheduleState] {
+        let manager = FileManager.default
+        guard let names = try? manager.contentsOfDirectory(atPath: schedulesDirectory.path) else { return [] }
+        var result: [WorkflowScheduleState] = []
+        for name in names.sorted() where name.hasSuffix(".json") {
+            let url = schedulesDirectory.appendingPathComponent(name)
+            guard let state = readScheduleState(at: url) else { continue }
+            result.append(state)
+        }
+        return result
+    }
+
+    public func scheduleState(workflowID: UUID) -> WorkflowScheduleState? {
+        readScheduleState(at: schedulesDirectory.appendingPathComponent(Self.fileName(workflowID)))
+    }
+
+    public func saveScheduleState(_ state: WorkflowScheduleState) throws {
+        try ensureDirectory(schedulesDirectory)
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(state)
+        } catch {
+            throw WorkflowStoreError.io
+        }
+        guard data.count <= Self.maximumDefinitionBytes else { throw WorkflowStoreError.tooLarge }
+        let url = schedulesDirectory.appendingPathComponent(Self.fileName(state.workflowID))
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw WorkflowStoreError.io
+        }
+        applyOwner(to: url)
+    }
+
+    public func deleteScheduleState(workflowID: UUID) throws {
+        let url = schedulesDirectory.appendingPathComponent(Self.fileName(workflowID))
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            throw WorkflowStoreError.io
+        }
+    }
+
+    private func readScheduleState(at url: URL) -> WorkflowScheduleState? {
+        guard let data = try? Data(contentsOf: url) else {
+            UnreadableFile.setAside(url)
+            return nil
+        }
+        guard data.count <= Self.maximumRunBytes,
+              let state = try? JSONDecoder().decode(WorkflowScheduleState.self, from: data),
+              state.workflowID.uuidString.lowercased() == url.deletingPathExtension().lastPathComponent.lowercased()
+        else {
+            UnreadableFile.setAside(url)
+            return nil
+        }
+        return state
+    }
+
     // MARK: 目录
 
     /// `root` 下已有的项目作用域目录名（已通过项目名校验），供启动时逐项目恢复。
@@ -241,6 +332,28 @@ public struct WorkflowStore: Sendable {
         } catch {
             throw WorkflowStoreError.io
         }
+        applyOwnerToLevels(endingAt: url)
+    }
+
+    /// 给 `root` 到 `url` 的每一级目录设置属主；只在配置了 `fileOwner` 时执行。
+    private func applyOwnerToLevels(endingAt url: URL) {
+        guard let owner = fileOwner else { return }
+        let rootPath = root.standardizedFileURL.path
+        let targetPath = url.standardizedFileURL.path
+        guard targetPath == rootPath || targetPath.hasPrefix(rootPath + "/") else { return }
+        var current = rootPath
+        _ = chown(current, uid_t(owner.uid), gid_t(owner.gid))
+        guard targetPath != rootPath else { return }
+        let suffix = String(targetPath.dropFirst(rootPath.count + 1))
+        for component in suffix.split(separator: "/") {
+            current += "/" + component
+            _ = chown(current, uid_t(owner.uid), gid_t(owner.gid))
+        }
+    }
+
+    private func applyOwner(to url: URL) {
+        guard let owner = fileOwner else { return }
+        _ = chown(url.path, uid_t(owner.uid), gid_t(owner.gid))
     }
 
     private static func fileName(_ id: UUID) -> String {
