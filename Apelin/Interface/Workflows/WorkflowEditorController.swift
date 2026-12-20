@@ -12,8 +12,10 @@ final class WorkflowEditorController: TableController {
     }
 
     private enum RowKind: Hashable {
+        case help
         case name
         case detail
+        case schedule
         case input(index: Int)
         case addInput
         case step(index: Int)
@@ -68,8 +70,10 @@ final class WorkflowEditorController: TableController {
     private func reload() {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let basicRows: [Row] = [
+            Row(kind: .help, title: "怎么用", value: "变量写法、独立会话、审批与运行记录", selectable: true),
             Row(kind: .name, title: "名称", value: name.isEmpty ? "未填写" : name, selectable: true),
             Row(kind: .detail, title: "说明", value: draft.detail.isEmpty ? "未填写" : draft.detail, selectable: true),
+            Row(kind: .schedule, title: "定时触发", value: WorkflowPresentation.scheduleTitle(draft.schedule), selectable: true),
         ]
         var inputRows: [Row] = draft.inputs.enumerated().map { entry in
             let input = entry.element
@@ -110,11 +114,11 @@ final class WorkflowEditorController: TableController {
         dataSource.footerTitle = { section in
             switch section {
             case .basic:
-                return nil
+                return "提示词写你希望这一步做什么，越具体越好；没填变量就别写 {{}}。定时触发的运行与手动运行使用相同的权限模式和工具权限策略。"
             case .inputs:
-                return "变量在启动运行前填写，在步骤提示词里用 {{变量名}} 引用。默认值留空的变量启动时必须填写。"
+                return "变量在启动运行前填写，在步骤提示词里用 {{变量名}} 引用。默认值留空的变量启动时必须填写；没有变量也可以不添加。"
             case .steps:
-                return "每个步骤是一次独立的智能体会话，按顺序执行。提示词里可以用 {{previous}} 引用上一步的输出，{{step1}}、{{step2}}… 引用第 N 步的输出。"
+                return "每个步骤是一次独立的智能体会话，按顺序执行。上一步的结果用 {{previous}} 引用，第 N 步的结果用 {{step1}}、{{step2}}… 引用；需要审批的操作会停下来等你批准。"
             }
         }
         dataSource.update([(.basic, basicRows), (.inputs, inputRows), (.steps, stepRows)], reconfigure: true)
@@ -129,7 +133,7 @@ final class WorkflowEditorController: TableController {
         content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
         switch row.kind {
-        case .input, .step:
+        case .input, .step, .help, .schedule:
             cell.accessoryType = .disclosureIndicator
         default:
             cell.accessoryType = .none
@@ -142,10 +146,14 @@ final class WorkflowEditorController: TableController {
         tableView.deselectRow(at: indexPath, animated: true)
         guard let row = dataSource.value(at: indexPath) else { return }
         switch row.kind {
+        case .help:
+            WorkflowHelp.present(from: self)
         case .name:
             editName()
         case .detail:
             editDetail()
+        case .schedule:
+            editSchedule()
         case let .input(index):
             editInput(index: index)
         case .addInput:
@@ -155,6 +163,15 @@ final class WorkflowEditorController: TableController {
         case .addStep:
             addStep()
         }
+    }
+
+    private func editSchedule() {
+        let editor = WorkflowScheduleEditorController(schedule: draft.schedule) { [weak self] schedule in
+            guard let self else { return }
+            draft.schedule = schedule
+            reload()
+        }
+        navigationController?.pushViewController(editor, animated: true)
     }
 
     private func editName() {
@@ -197,7 +214,7 @@ final class WorkflowEditorController: TableController {
         }
         let alert = UIAlertController(
             title: existing == nil ? "添加变量" : "编辑变量",
-            message: "变量名不能含空格或花括号，不能是 previous 或 step1、step2…。",
+            message: "变量在步骤提示词里用 {{变量名}} 引用。变量名不能含空格、花括号或斜杠，不能是 previous 或 step1、step2…。没有变量时不要添加，也不要在提示词里写 {{}}。",
             preferredStyle: .alert,
         )
         alert.addTextField { field in
@@ -216,7 +233,7 @@ final class WorkflowEditorController: TableController {
         }
         alert.addTextField { field in
             field.text = existing?.defaultValue ?? ""
-            field.placeholder = "默认值（留空表示启动时必填）"
+            field.placeholder = "默认值（留空表示每次运行前必填）"
             field.accessibilityLabel = "默认值"
             field.clearButtonMode = .whileEditing
         }
@@ -238,7 +255,7 @@ final class WorkflowEditorController: TableController {
             guard WorkflowEngine.isValidInputName(name), !WorkflowEngine.isReservedInputName(name) else {
                 presentMessage(
                     "变量名无效",
-                    "变量名不能为空，不能含空格、花括号或斜杠，也不能是 previous、step1、step2…。",
+                    "请换一个变量名：不能为空，不能含空格、花括号或斜杠，也不能是 previous、step1、step2…。例如用 topic。",
                 )
                 return
             }
@@ -246,7 +263,7 @@ final class WorkflowEditorController: TableController {
                 entry.offset != index && entry.element.name == name
             }
             guard !duplicate else {
-                presentMessage("变量名重复", "已经有名为「\(name)」的变量了。")
+                presentMessage("变量名重复", "已经有名为「\(name)」的变量了；请换一个名字，或直接编辑原来的变量。")
                 return
             }
             let input = WorkflowInput(
@@ -338,7 +355,7 @@ final class WorkflowEditorController: TableController {
         do {
             try WorkflowRunner.shared.saveDefinition(candidate)
         } catch {
-            presentMessage("无法保存", error.readableMessage)
+            presentMessage("无法保存", "\(error.readableMessage)\n\n请按提示补全名称、步骤和提示词后再保存。")
             return
         }
         draft = candidate
@@ -352,7 +369,7 @@ final class WorkflowEditorController: TableController {
 }
 
 /// 编辑一个步骤：标题、提示词与可选执行条件。保存后把步骤交回定义编辑页。
-final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate {
+final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate, UITextViewDelegate {
     private static let operators: [WorkflowStepCondition.Operator] = [.contains, .notContains, .equals, .notEquals]
 
     private var step: WorkflowStep
@@ -360,6 +377,7 @@ final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate 
 
     private let titleField = UITextField()
     private let promptView = UITextView()
+    private let promptPlaceholder = UILabel()
     private let conditionSwitch = UISwitch()
     private let operatorControl = UISegmentedControl(items: ["包含", "不包含", "等于", "不等于"])
     private let conditionField = UITextField()
@@ -406,7 +424,7 @@ final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate 
 
         stack.addArrangedSubview(makeLabel("步骤标题"))
         titleField.text = step.title
-        titleField.placeholder = "例如：构建并检查"
+        titleField.placeholder = "例如：列出项目文件"
         titleField.borderStyle = .roundedRect
         titleField.clearButtonMode = .whileEditing
         titleField.returnKeyType = .done
@@ -414,7 +432,7 @@ final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate 
         titleField.accessibilityLabel = "步骤标题"
         stack.addArrangedSubview(titleField)
 
-        stack.addArrangedSubview(makeLabel("提示词"))
+        stack.addArrangedSubview(makeLabel("提示词（写你希望这一步做什么）"))
         promptView.text = step.prompt
         promptView.font = .preferredFont(forTextStyle: .body)
         promptView.adjustsFontForContentSizeCategory = true
@@ -423,14 +441,30 @@ final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate 
         promptView.layer.cornerCurve = .continuous
         promptView.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
         promptView.accessibilityLabel = "步骤提示词"
+        promptView.delegate = self
         promptView.heightAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+        promptPlaceholder.text = "例如：列出这个项目里的文件，并用三句话简述每一类文件的作用。"
+        promptPlaceholder.font = .preferredFont(forTextStyle: .body)
+        promptPlaceholder.adjustsFontForContentSizeCategory = true
+        promptPlaceholder.textColor = .placeholderText
+        promptPlaceholder.numberOfLines = 0
+        promptPlaceholder.isUserInteractionEnabled = false
+        promptPlaceholder.isAccessibilityElement = false
+        promptPlaceholder.translatesAutoresizingMaskIntoConstraints = false
+        promptView.addSubview(promptPlaceholder)
+        NSLayoutConstraint.activate([
+            promptPlaceholder.topAnchor.constraint(equalTo: promptView.frameLayoutGuide.topAnchor, constant: 12),
+            promptPlaceholder.leadingAnchor.constraint(equalTo: promptView.frameLayoutGuide.leadingAnchor, constant: 17),
+            promptPlaceholder.trailingAnchor.constraint(equalTo: promptView.frameLayoutGuide.trailingAnchor, constant: -17),
+        ])
+        promptPlaceholder.isHidden = !step.prompt.isEmpty
         stack.addArrangedSubview(promptView)
 
         let hint = UILabel()
         hint.font = .preferredFont(forTextStyle: .footnote)
         hint.textColor = .secondaryLabel
         hint.numberOfLines = 0
-        hint.text = "提示词里可以用 {{变量名}} 引用输入变量，{{previous}} 引用上一步的输出，{{step1}}、{{step2}}… 引用第 N 步的输出。"
+        hint.text = "写清楚你希望这一步做什么，越具体越好；不用变量就不用写 {{}}。要用变量时写 {{变量名}}，用上一步的结果写 {{previous}}，用第 N 步的结果写 {{step1}}、{{step2}}…。"
         stack.addArrangedSubview(hint)
 
         let conditionRow = UIStackView()
@@ -484,23 +518,27 @@ final class WorkflowStepEditorController: UIViewController, UITextFieldDelegate 
         return true
     }
 
+    func textViewDidChange(_ textView: UITextView) {
+        promptPlaceholder.isHidden = !textView.text.isEmpty
+    }
+
     @objc private dynamic func save() {
         view.endEditing(true)
         let title = titleField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !title.isEmpty else {
-            presentMessage("请填写步骤标题。")
+            presentMessage("请填写步骤标题，例如「列出项目文件」。")
             return
         }
         let prompt = promptView.text ?? ""
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            presentMessage("请填写步骤提示词。")
+            presentMessage("请填写提示词：写清楚你希望这一步做什么，例如「列出项目文件并简述」。")
             return
         }
         var condition: WorkflowStepCondition?
         if conditionSwitch.isOn {
             let text = conditionField.text ?? ""
             guard !text.isEmpty else {
-                presentMessage("请填写条件比较的文本，或关闭条件执行。")
+                presentMessage("请填写条件比较的文本；如果每一步都要执行，请关闭「仅当条件满足时执行这一步」。")
                 return
             }
             let index = operatorControl.selectedSegmentIndex
