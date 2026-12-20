@@ -3281,6 +3281,28 @@ extension ChatController {
 
     /// Putting code back changes files on disk: preview every path and ask with
     /// the exact impact before a transaction starts.
+    /// 回滚相关提示是写好的中文，不是多语言目录的 key：走 UIKit 的 String 参数，
+    /// 不让 Xcode 把动态文本抽取成缺失的可本地化 key。
+    private func presentRollbackNotice(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
+    }
+
+    private func presentRollbackConfirmation(
+        title: String,
+        message: String,
+        confirmTitle: String,
+        onConfirm: @escaping () -> Void,
+    ) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: confirmTitle, style: .destructive) { _ in
+            onConfirm()
+        })
+        present(alert, animated: true)
+    }
+
     private func confirmRestore(_ message: ChatMessage, messageID: UUID, conversation: Bool) {
         guard let chat else { return }
         let chatID = chat.id
@@ -3289,14 +3311,13 @@ extension ChatController {
                 let preview = try await runtime.previewCode(before: messageID, in: chatID)
                 let impact = restoreImpactText(preview)
                 guard preview.isSafeToApply else {
-                    presentNotice(title: "Unable to Restore", message: impact)
+                    presentRollbackNotice(title: "无法恢复", message: impact)
                     return
                 }
-                presentConfirmation(
-                    title: "Restore Code?",
-                    message: "\(impact)",
-                    confirmTitle: "Restore",
-                    destructive: true,
+                presentRollbackConfirmation(
+                    title: "恢复代码？",
+                    message: impact,
+                    confirmTitle: "恢复",
                 ) { [weak self] in
                     self?.restore(message, messageID: messageID, conversation: conversation, preview: preview)
                 }
@@ -3314,26 +3335,25 @@ extension ChatController {
                 let preview = try await runtime.interruptedCodeRestore(messageID, in: chatID)
                 let impact = restoreImpactText(preview)
                 guard preview.isSafeToApply else {
-                    presentNotice(title: "中断恢复存在冲突", message: impact)
+                    presentRollbackNotice(title: "中断恢复存在冲突", message: impact)
                     return
                 }
-                presentConfirmation(
+                presentRollbackConfirmation(
                     title: "撤销中断的文件恢复？",
-                    message: "\(impact)\n\n仅在确认后恢复事务备份。",
+                    message: impact + "\n\n仅在确认后恢复事务备份。",
                     confirmTitle: "确认撤销",
-                    destructive: true,
                 ) { [weak self] in
                     Task {
                         do {
                             try await self?.runtime.undoInterruptedCodeRestore(messageID, in: chatID, confirmed: preview)
                             self?.refreshRuntime()
                         } catch {
-                            self?.presentNotice(title: "无法恢复中断事务", message: error.readableMessage)
+                            self?.presentRollbackNotice(title: "无法恢复中断事务", message: error.readableMessage)
                         }
                     }
                 }
             } catch {
-                presentNotice(title: "没有可恢复的中断事务", message: error.readableMessage)
+                presentRollbackNotice(title: "没有可恢复的中断事务", message: error.readableMessage)
             }
         }
     }
@@ -3393,15 +3413,15 @@ extension ChatController {
                 }
                 if restored.written == 0, restored.removed == 0 {
                     SPIndicator.present(
-                        title: String(localized: "Nothing to Restore"),
-                        message: String(localized: "The controlled files are already as they were before this message."),
+                        title: "无需恢复",
+                        message: "受控文件已经与这条消息之前一致。",
                         preset: .done,
                         haptic: .success,
                     )
                 } else {
                     SPIndicator.present(
-                        title: String(localized: "Code Restored"),
-                        message: String(localized: "Restored \(restored.written) file(s) and removed \(restored.removed) file(s)."),
+                        title: "代码已恢复",
+                        message: "恢复了 \(restored.written) 个文件，删除了 \(restored.removed) 个文件。",
                         preset: .done,
                         haptic: .success,
                     )
@@ -3492,6 +3512,32 @@ extension ChatController {
     }
 
     private func editMessage(_ message: ChatMessage, messageID: UUID, reply: Bool) {
+        guard let chat else { return }
+        let canRestore = !reply && message.hasCheckpoint && chat.projectName != nil && message.historyFiles.isEmpty
+        guard canRestore else {
+            presentEditSheet(message, messageID: messageID, reply: reply)
+            return
+        }
+        let sheet = MessageActionSheet(title: "编辑消息", preview: preview(of: message), actions: [
+            MessageActionSheet.Action(
+                title: "仅编辑文本",
+                subtitle: "只改对话里的文字，不改动工作区文件。",
+                symbol: "pencil",
+            ) { [weak self] in
+                self?.presentEditSheet(message, messageID: messageID, reply: reply)
+            },
+            MessageActionSheet.Action(
+                title: "恢复工作区后编辑重发…",
+                subtitle: "先预览并确认把文件和对话退回到这条消息之前，再在输入框里编辑发送。",
+                symbol: "arrow.counterclockwise",
+            ) { [weak self] in
+                self?.confirmRestore(message, messageID: messageID, conversation: true)
+            },
+        ])
+        MessageActionSheet.present(sheet, from: self)
+    }
+
+    private func presentEditSheet(_ message: ChatMessage, messageID: UUID, reply: Bool) {
         let sheet = EditMessageSheet(title: String(localized: "Edit Message"), text: message.text) { [weak self] text in
             self?.saveEdit(text, of: message, messageID: messageID, reply: reply)
         }
