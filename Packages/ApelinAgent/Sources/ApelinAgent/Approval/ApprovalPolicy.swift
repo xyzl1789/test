@@ -807,7 +807,7 @@ public struct ApprovalPolicy: Sendable, Hashable {
 
         case .fileRead, .fileList, .fileGrep, .fileFind, .fileShow, .sdkAnalyzeFramework, .sdkReadHeader,
              .packageList, .packageConfirmLoaded, .logRead, .crashList, .crashRead, .crashSymbolicate,
-             .screenCapture, .screenReadTree, .memoryList, .skillList, .skillRead, .projectCheckDistribution,
+             .screenCapture, .screenReadTree, .memoryList, .knowledgeSearch, .skillList, .skillRead, .projectCheckDistribution,
              .templateList, .projectList, .gitStatus, .gitDiff, .gitReadSettings, .gitRemoteList,
              .gitBranches, .gitLog, .gitCommitDetail,
              .conversationList, .conversationRead, .toolchainList, .sdkList, .webSearch, .webFetch, .feedbackRead,

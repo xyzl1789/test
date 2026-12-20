@@ -76,6 +76,7 @@ public enum AgentDelegationToolPolicy {
              "git_remote_list", "apelin_git_read_settings",
              "apelin_conversation_list", "apelin_conversation_read",
              "apelin_todo_list", "apelin_crash_list", "apelin_crash_read", "apelin_log_read",
+             "apelin_knowledge_search",
              "apelin_screen_read_tree", "apelin_screen_capture", "apelin_feedback_read",
              "web_search", "apelin_web_fetch": return .read
         case "apelin_todo_write", "apelin_notification_send", "apelin_question_ask",

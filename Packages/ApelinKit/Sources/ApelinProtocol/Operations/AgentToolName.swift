@@ -40,6 +40,8 @@ public enum AgentToolName: String, Sendable, Hashable, Codable, CaseIterable {
     case memoryList = "apelin_memory_list"
     case memorySave = "apelin_memory_save"
     case memoryDelete = "apelin_memory_delete"
+    /// 只读检索用户本地的知识库（设置 ▸ 知识库）；没有写入或删除的入口。
+    case knowledgeSearch = "apelin_knowledge_search"
     /// The conversation's todo list, as the composer shows it.
     case todoList = "apelin_todo_list"
     case todoWrite = "apelin_todo_write"

@@ -89,7 +89,7 @@ struct JournalRedaction: Sendable {
     /// device's log, a crash report, the screen — which a journal records
     /// only by size (owner, 2026-10-31).
     static let contentTools: Set<AgentToolName> = [
-        .fileRead, .fileList, .fileGrep, .fileFind, .fileShow, .memoryList, .memorySave, .memoryDelete,
+        .fileRead, .fileList, .fileGrep, .fileFind, .fileShow, .memoryList, .memorySave, .memoryDelete, .knowledgeSearch,
         .todoList, .todoWrite, .questionAsk,
         .skillList, .skillRead, .skillSave, .skillRemove, .conversationRead, .webFetch, .logRead,
         .crashList, .crashRead, .crashSymbolicate, .screenCapture, .screenReadTree, .screenInteract,
