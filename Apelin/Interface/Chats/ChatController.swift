@@ -3294,7 +3294,7 @@ extension ChatController {
                 }
                 presentConfirmation(
                     title: "Restore Code?",
-                    message: impact,
+                    message: "\(impact)",
                     confirmTitle: "Restore",
                     destructive: true,
                 ) { [weak self] in
@@ -3319,7 +3319,7 @@ extension ChatController {
                 }
                 presentConfirmation(
                     title: "撤销中断的文件恢复？",
-                    message: impact + "\n\n仅在确认后恢复事务备份。",
+                    message: "\(impact)\n\n仅在确认后恢复事务备份。",
                     confirmTitle: "确认撤销",
                     destructive: true,
                 ) { [weak self] in
