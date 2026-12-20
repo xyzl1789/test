@@ -21,10 +21,13 @@ final class WorkflowDetailController: TableController {
     }
 
     private enum RowKind: Hashable {
+        case help
         case detail
+        case schedule
         case inputs
         case edit
         case delete
+        case hint
         case start
         case run
         case pause
@@ -61,6 +64,7 @@ final class WorkflowDetailController: TableController {
     private let definitionID: UUID
     private var definition: WorkflowDefinition?
     private var latestRun: WorkflowRun?
+    private var refreshTimer: Timer?
 
     private lazy var dataSource = TableDataSource<Section, RowKind, Row>(
         tableView: tableView,
@@ -80,6 +84,10 @@ final class WorkflowDetailController: TableController {
         fatalError("Use init(projectName:definitionID:)")
     }
 
+    deinit {
+        refreshTimer?.invalidate()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "工作流"
@@ -91,6 +99,24 @@ final class WorkflowDetailController: TableController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         dataSource.beginLoad()
+        reload()
+        startRefreshTimer()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+    }
+
+    /// 定时运行由会话宿主在后台更新记录：页面可见时定期重读，状态与下次触发时间保持最新。
+    private func startRefreshTimer() {
+        refreshTimer?.invalidate()
+        refreshTimer = Timer.scheduledTimer(timeInterval: 3, target: self, selector: #selector(poll), userInfo: nil, repeats: true)
+    }
+
+    @objc private dynamic func poll() {
+        guard isViewLoaded else { return }
         reload()
     }
 
@@ -138,7 +164,7 @@ final class WorkflowDetailController: TableController {
             case .summary:
                 return nil
             case .run:
-                return "审批沿用设置里的权限模式和工具权限策略；需要审批的操作会停下来等你决定，工作流不会替你批准。"
+                return "审批沿用设置里的权限模式和工具权限策略；需要审批的操作会停下来等你点「去审批」决定，工作流不会替你批准。"
             case .steps:
                 return "点步骤可以查看它的提示词、输出与失败原因。失败时运行停在失败的步骤，记录保留。"
             case .history:
@@ -154,6 +180,15 @@ final class WorkflowDetailController: TableController {
         if !detail.isEmpty {
             rows.append(Row(kind: .detail, title: "说明", value: detail))
         }
+        rows.append(Row(kind: .help, title: "怎么用", value: "变量写法、独立会话、审批与运行记录", selectable: true))
+        rows.append(Row(
+            kind: .schedule,
+            title: "定时触发",
+            value: WorkflowPresentation.scheduleDetail(
+                definition: definition,
+                state: WorkflowRunner.shared.scheduleState(workflowID: definition.id, projectName: projectName),
+            ),
+        ))
         rows.append(Row(
             kind: .inputs,
             title: "输入变量",
@@ -167,13 +202,14 @@ final class WorkflowDetailController: TableController {
     private func runRows(_ run: WorkflowRun?) -> [Row] {
         var rows: [Row] = []
         if let run {
+            rows.append(Row(kind: .hint, title: "下一步", value: WorkflowPresentation.nextActionHint(run)))
             rows.append(Row(kind: .run, title: "当前运行", value: WorkflowPresentation.runSummary(run)))
             if let approval = activeApproval(in: run) {
                 let tool = approval.tool.isEmpty ? "操作" : approval.tool
                 let reason = approval.reason.isEmpty ? "需要你的审批" : approval.reason
                 rows.append(Row(
                     kind: .approval(id: approval.id),
-                    title: "等待审批：\(tool)",
+                    title: "去审批：\(tool)",
                     value: reason,
                     selectable: true,
                 ))
@@ -181,7 +217,7 @@ final class WorkflowDetailController: TableController {
             if run.status.isActive {
                 rows.append(Row(
                     kind: .pause,
-                    title: "暂停",
+                    title: "暂停运行",
                     value: "中止当前步骤；继续时重新执行该步骤",
                     selectable: true,
                 ))
@@ -189,8 +225,8 @@ final class WorkflowDetailController: TableController {
             if run.status.canResume {
                 rows.append(Row(
                     kind: .resume,
-                    title: "继续运行",
-                    value: "从被打断的步骤重新开始",
+                    title: WorkflowPresentation.resumeActionTitle(run),
+                    value: "从被打断的步骤重新开始，已完成的步骤不会重做",
                     selectable: true,
                 ))
             }
@@ -255,7 +291,7 @@ final class WorkflowDetailController: TableController {
         }
         cell.contentConfiguration = content
         switch row.kind {
-        case .edit, .approval, .step:
+        case .edit, .approval, .step, .help:
             cell.accessoryType = .disclosureIndicator
         default:
             cell.accessoryType = .none
@@ -272,8 +308,10 @@ final class WorkflowDetailController: TableController {
         tableView.deselectRow(at: indexPath, animated: true)
         guard let row = dataSource.value(at: indexPath), row.selectable else { return }
         switch row.kind {
-        case .detail, .inputs, .run, .history:
+        case .detail, .inputs, .run, .history, .schedule, .hint:
             break
+        case .help:
+            WorkflowHelp.present(from: self)
         case .edit:
             guard let definition else { return }
             navigationController?.pushViewController(
@@ -416,11 +454,11 @@ final class WorkflowDetailController: TableController {
             preferredStyle: .alert,
         )
         alert.addAction(UIAlertAction(title: "稍后处理", style: .cancel))
-        alert.addAction(UIAlertAction(title: "拒绝", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "拒绝这次操作", style: .destructive) { [weak self] _ in
             self?.decide(approval: approval, decision: .deny, note: "工作流中拒绝")
         })
         if !approval.isQuestion {
-            alert.addAction(UIAlertAction(title: "批准", style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: "批准这次操作", style: .default) { [weak self] _ in
                 self?.approve(approval)
             })
         }

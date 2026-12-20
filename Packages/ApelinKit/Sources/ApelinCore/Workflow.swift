@@ -87,6 +87,8 @@ public struct WorkflowDefinition: Codable, Sendable, Hashable {
     public var detail: String
     public var inputs: [WorkflowInput]
     public var steps: [WorkflowStep]
+    /// 可选的定时触发；旧定义没有这个字段时解码为 nil，保持未开启定时。
+    public var schedule: WorkflowSchedule?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -97,6 +99,7 @@ public struct WorkflowDefinition: Codable, Sendable, Hashable {
         detail: String = "",
         inputs: [WorkflowInput] = [],
         steps: [WorkflowStep] = [],
+        schedule: WorkflowSchedule? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         version: Int = WorkflowDefinition.currentVersion,
@@ -108,6 +111,7 @@ public struct WorkflowDefinition: Codable, Sendable, Hashable {
         self.detail = detail
         self.inputs = inputs
         self.steps = steps
+        self.schedule = schedule
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -125,13 +129,15 @@ public enum WorkflowRunStatus: String, Codable, Sendable {
     case succeeded
     case failed
     case cancelled
+    /// 定时触发到点时被跳过（已有未结束的运行、缺少必填变量等），不作为运行执行。
+    case skipped
 
     public var isActive: Bool {
         self == .running || self == .waitingForApproval
     }
 
     public var isTerminal: Bool {
-        self == .succeeded || self == .failed || self == .cancelled
+        self == .succeeded || self == .failed || self == .cancelled || self == .skipped
     }
 
     public var canResume: Bool {
@@ -204,6 +210,12 @@ public struct WorkflowStepRun: Codable, Sendable, Hashable {
     }
 }
 
+/// 一次运行的触发来源。
+public enum WorkflowRunTrigger: String, Codable, Hashable, Sendable {
+    case manual
+    case schedule
+}
+
 /// 一次运行的完整记录，每一步的状态与输出都在里面，可跨重启继续。
 public struct WorkflowRun: Codable, Sendable, Hashable {
     public static let currentVersion = 1
@@ -219,6 +231,14 @@ public struct WorkflowRun: Codable, Sendable, Hashable {
     public var currentStepIndex: Int?
     public var failureStepIndex: Int?
     public var failureMessage: String?
+    /// 触发来源；旧运行记录没有此字段时为 nil，按手动触发读取。
+    public var trigger: WorkflowRunTrigger?
+    /// 定时触发时本次对应的计划时间点。
+    public var scheduledFor: Date?
+    /// 被合并/跳过、没有单独补跑的计划时间点数量。
+    public var coalescedOccurrences: Int?
+    /// 定时触发的说明（例如错过合并、因已有运行而跳过）。
+    public var triggerNote: String?
     public var createdAt: Date
     public var updatedAt: Date
     public var finishedAt: Date?
@@ -235,6 +255,10 @@ public struct WorkflowRun: Codable, Sendable, Hashable {
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         version: Int = WorkflowRun.currentVersion,
+        trigger: WorkflowRunTrigger = .manual,
+        scheduledFor: Date? = nil,
+        coalescedOccurrences: Int = 0,
+        triggerNote: String? = nil,
     ) {
         self.version = version
         self.id = id
@@ -247,6 +271,15 @@ public struct WorkflowRun: Codable, Sendable, Hashable {
         self.currentStepIndex = currentStepIndex
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.trigger = trigger
+        self.scheduledFor = scheduledFor
+        self.coalescedOccurrences = coalescedOccurrences == 0 ? nil : coalescedOccurrences
+        self.triggerNote = triggerNote
+    }
+
+    /// 旧记录没有 `trigger` 字段时按手动触发处理。
+    public var effectiveTrigger: WorkflowRunTrigger {
+        trigger ?? .manual
     }
 }
 
@@ -269,6 +302,7 @@ public enum WorkflowValidationError: Error, Equatable, LocalizedError, Sendable 
     case emptyStepPrompt(Int)
     case promptTooLong(Int)
     case emptyCondition(Int)
+    case invalidSchedule(String)
     case missingInput(String)
     case runMismatch(String)
     case invalidState
@@ -311,6 +345,8 @@ public enum WorkflowValidationError: Error, Equatable, LocalizedError, Sendable 
             return "第 \(number) 个步骤的提示词不能超过 \(WorkflowEngine.maximumPromptCharacters) 个字符。"
         case let .emptyCondition(number):
             return "第 \(number) 个步骤的条件内容为空；不需要条件请关闭条件。"
+        case let .invalidSchedule(reason):
+            return "定时触发设置无效：\(reason)"
         case let .missingInput(title):
             return "请填写必填变量「\(title)」。"
         case let .runMismatch(reason):
@@ -396,6 +432,9 @@ public enum WorkflowEngine {
             if let condition = step.condition, condition.text.isEmpty {
                 throw WorkflowValidationError.emptyCondition(number)
             }
+        }
+        if let schedule = definition.schedule, let reason = schedule.validationError() {
+            throw WorkflowValidationError.invalidSchedule(reason)
         }
     }
 
@@ -498,6 +537,10 @@ public enum WorkflowEngine {
         inputs: [String: String],
         id: UUID = UUID(),
         now: Date = Date(),
+        trigger: WorkflowRunTrigger = .manual,
+        scheduledFor: Date? = nil,
+        coalescedOccurrences: Int = 0,
+        triggerNote: String? = nil,
     ) throws -> WorkflowRun {
         try validate(definition)
         var values: [String: String] = [:]
@@ -519,6 +562,41 @@ public enum WorkflowEngine {
             status: .running,
             createdAt: now,
             updatedAt: now,
+            trigger: trigger,
+            scheduledFor: scheduledFor,
+            coalescedOccurrences: coalescedOccurrences,
+            triggerNote: triggerNote,
+        )
+    }
+
+    /// 记录一次被跳过的定时触发：不执行任何步骤，只保留这条记录说明原因。
+    public static func skippedRun(
+        definition: WorkflowDefinition,
+        reason: String,
+        id: UUID = UUID(),
+        now: Date = Date(),
+        scheduledFor: Date? = nil,
+        coalescedOccurrences: Int = 0,
+        triggerNote: String? = nil,
+    ) -> WorkflowRun {
+        let steps = definition.steps.map { WorkflowStepRun(stepID: $0.id, title: $0.title) }
+        let note = [reason, triggerNote].compactMap(\.self)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "；")
+        return WorkflowRun(
+            id: id,
+            workflowID: definition.id,
+            workflowName: definition.name,
+            projectName: definition.projectName,
+            inputs: [:],
+            steps: steps,
+            status: .skipped,
+            createdAt: now,
+            updatedAt: now,
+            trigger: .schedule,
+            scheduledFor: scheduledFor,
+            coalescedOccurrences: coalescedOccurrences,
+            triggerNote: note.isEmpty ? nil : note,
         )
     }
 
