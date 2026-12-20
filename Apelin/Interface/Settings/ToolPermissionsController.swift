@@ -26,6 +26,7 @@ enum ToolPermissionCatalog {
         Entry(tool: AgentToolName.screenInteract.rawValue, title: "操作屏幕"),
         Entry(tool: AgentToolName.webFetch.rawValue, title: "抓取网页"),
         Entry(tool: AgentToolName.webSearch.rawValue, title: "搜索网页"),
+        Entry(tool: AgentToolName.knowledgeSearch.rawValue, title: "检索知识库"),
         Entry(tool: AgentToolName.gitStage.rawValue, title: "暂存更改"),
         Entry(tool: AgentToolName.gitCommit.rawValue, title: "提交"),
         Entry(tool: AgentToolName.gitPush.rawValue, title: "推送"),

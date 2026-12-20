@@ -43,6 +43,8 @@ final class SettingsViewController: TableController {
         case checkIn
 
         case memories
+        /// 设置 ▸ Agent ▸ 知识库：本地知识空间、文档导入与检索测试。
+        case knowledge
         case skills
         case toolchain
         case sdks
@@ -75,6 +77,7 @@ final class SettingsViewController: TableController {
             case .usageStats: "usageStats"
             case .checkIn: "checkIn"
             case .memories: "memories"
+            case .knowledge: "knowledge"
             case .skills: "skills"
             case .lurosPlugins: "plugins"
             case .toolchain: "toolchain"
@@ -142,6 +145,7 @@ final class SettingsViewController: TableController {
                 case .mcpServers: Preferences.MCPServers.snapshot.servers.items.filter(\.enabled).count.formatted()
                 case .petHUD: LPLoadEnabled() ? "已开启" : "已关闭"
                 case .memories: memorySummary
+                case .knowledge: knowledgeSummary
                 case .lurosPlugins: pluginSummary
                 default: nil
                 }
@@ -153,7 +157,9 @@ final class SettingsViewController: TableController {
     }
 
     @objc private dynamic var memorySummary: String?
+    @objc private dynamic var knowledgeSummary: String?
     private var loader: Task<Void, Never>?
+    private var knowledgeLoader: Task<Void, Never>?
     /// 新版插件的启用数量，不读取旧插件记录或授权。
     private var pluginSummary: String? {
         let enabledCount = PluginStore.shared.installedPlugins().filter(\.enabled).count
@@ -205,12 +211,13 @@ final class SettingsViewController: TableController {
         dataSource.beginLoad()
         updateRows()
         loadMemorySummary()
+        loadKnowledgeSummary()
     }
 
     private func rows(in section: Section) -> [Row] {
         let base: [Row] = switch section {
         case .chat: [.preferences]
-        case .agent: [.modelProviders, .defaultModels, .permissionMode, .promptInjection, .mcpServers, .autoAssistant, .usageStats, .checkIn, .memories, .skills, .lurosPlugins]
+        case .agent: [.modelProviders, .defaultModels, .permissionMode, .promptInjection, .mcpServers, .autoAssistant, .usageStats, .checkIn, .memories, .knowledge, .skills, .lurosPlugins]
         case .environment: [.toolchain, .sdks, .android, .developmentTools, .apps, .templates]
         case .other: [.storage, .git, .clawBot, .foregroundBackground, .petHUD]
         case .about: [.about]
@@ -241,6 +248,18 @@ final class SettingsViewController: TableController {
             let count = await Task.detached { try? store.read().records.count }.value
             guard !Task.isCancelled, let self else { return }
             memorySummary = count?.formatted()
+            updateRows()
+        }
+    }
+
+    /// 只数文档文件，不解析内容：设置页出现时迅速给出「N 篇文档」。
+    @objc private dynamic func loadKnowledgeSummary() {
+        knowledgeLoader?.cancel()
+        let store = KnowledgeStore(root: DataFolder.app.root)
+        knowledgeLoader = Task { [weak self] in
+            let count = await Task.detached { store.documentFileCount() }.value
+            guard !Task.isCancelled, let self else { return }
+            knowledgeSummary = count > 0 ? count.formatted() : nil
             updateRows()
         }
     }
@@ -337,6 +356,9 @@ final class SettingsViewController: TableController {
         case .memories:
             content.text = String(localized: "Memories")
             content.leadingGlyph(.memories)
+        case .knowledge:
+            content.text = "知识库"
+            content.leadingGlyph(.knowledge)
         case .skills:
             content.text = String(localized: "Skills")
             content.leadingGlyph(.skills)
@@ -418,6 +440,7 @@ final class SettingsViewController: TableController {
         case .usageStats: page = UsageStatsController()
         case .checkIn: page = CheckInController()
         case .memories: page = MemoriesController()
+        case .knowledge: page = KnowledgeController()
         case .skills: page = SkillsController()
         case .toolchain: page = ToolchainController()
         case .sdks: page = SDKListController()

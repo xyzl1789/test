@@ -6,7 +6,7 @@ enum SettingsGlyph {
     // MARK: - 主设置入口
 
     case preferences, modelProviders, defaultModels, permissionMode, promptInjection
-    case mcpServers, autoAssistant, usageStats, checkIn, memories, skills
+    case mcpServers, autoAssistant, usageStats, checkIn, memories, knowledge, skills
     case toolchains, sdks, android, developmentTools, apps, templates, storage, background, petHUD, channel, plugins, git
     case version, licenses, logs
 
@@ -50,6 +50,7 @@ enum SettingsGlyph {
         case .usageStats: UIImage(systemName: "chart.bar", withConfiguration: configuration)
         case .checkIn: UIImage(systemName: "checkmark.circle", withConfiguration: configuration)
         case .memories: UIImage(systemName: "brain.head.profile", withConfiguration: configuration)
+        case .knowledge: UIImage(systemName: "books.vertical", withConfiguration: configuration)
         case .skills: UIImage(systemName: "puzzlepiece.extension", withConfiguration: configuration)
         case .toolchains: UIImage(systemName: "hammer", withConfiguration: configuration)
         case .sdks: UIImage(systemName: "shippingbox", withConfiguration: configuration)
