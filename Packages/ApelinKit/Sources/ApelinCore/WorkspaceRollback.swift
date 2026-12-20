@@ -163,17 +163,50 @@ public struct WorkspaceRollbackConflict: Codable, Sendable, Equatable {
     }
 }
 
+public struct WorkspaceRollbackBinding: Codable, Sendable, Equatable {
+    public var projectID: String
+    public var sessionID: String
+    public var messageID: UUID
+    public var version: Int
+    public var journalRevision: UUID
+
+    public init(projectID: String, sessionID: String, messageID: UUID, journalRevision: UUID) {
+        self.projectID = projectID
+        self.sessionID = sessionID
+        self.messageID = messageID
+        self.version = WorkspaceRollbackSnapshot.currentVersion
+        self.journalRevision = journalRevision
+    }
+}
+
+public struct WorkspaceRollbackDiff: Codable, Sendable, Equatable {
+    public var path: String
+    public var text: String
+
+    public init(path: String, text: String) {
+        self.path = path
+        self.text = text
+    }
+}
+
 public struct WorkspaceRollbackPreview: Codable, Sendable, Equatable {
+    /// 确认仅对这份项目日志版本和目标消息有效；不是授权布尔值。
+    public var binding: WorkspaceRollbackBinding?
     public var changes: [WorkspaceRollbackPlannedChange]
+    public var diffs: [WorkspaceRollbackDiff]?
     public var conflicts: [WorkspaceRollbackConflict]
     public var unsupportedReasons: [String]
 
     public init(
+        binding: WorkspaceRollbackBinding? = nil,
         changes: [WorkspaceRollbackPlannedChange] = [],
+        diffs: [WorkspaceRollbackDiff] = [],
         conflicts: [WorkspaceRollbackConflict] = [],
         unsupportedReasons: [String] = [],
     ) {
+        self.binding = binding
         self.changes = changes
+        self.diffs = diffs
         self.conflicts = conflicts
         self.unsupportedReasons = unsupportedReasons
     }
@@ -197,6 +230,62 @@ public enum WorkspaceRollbackError: Error, Equatable, LocalizedError, Sendable {
 /// system. Only journal entries are considered, so unrelated manual files and
 /// untracked files remain outside the rollback scope.
 public enum WorkspaceRollbackPlanner {
+    /// 输入按项目日志顺序排列，从目标消息开始，包含其他会话以识别交错写入。
+    /// 逆序合并同一会话的后缀，保留最早写前状态和最后写后状态。
+    public static func mergeSuffix(
+        _ suffix: [WorkspaceRollbackSnapshot],
+        projectID: String,
+        sessionID: String,
+        messageID: UUID,
+    ) -> WorkspaceRollbackSnapshot {
+        var merged = WorkspaceRollbackSnapshot(projectID: projectID, sessionID: sessionID, messageID: messageID)
+        guard let first = suffix.first, first.messageID == messageID, first.sessionID == sessionID else {
+            merged.complete = false
+            merged.unsupportedReasons = ["目标消息不在受控日志边界中"]
+            return merged
+        }
+        var byPath: [String: WorkspaceRollbackJournalEntry] = [:]
+        var foreignPaths = Set<String>()
+        var seenMessages = Set<UUID>()
+        for snapshot in suffix.reversed() {
+            guard snapshot.projectID == projectID, snapshot.version == WorkspaceRollbackSnapshot.currentVersion,
+                  snapshot.complete, seenMessages.insert(snapshot.messageID).inserted else {
+                merged.complete = false
+                merged.unsupportedReasons.append("后续消息含损坏、重复或未完成的快照")
+                continue
+            }
+            merged.unsupportedReasons += snapshot.unsupportedReasons
+            if snapshot.sessionID != sessionID {
+                foreignPaths.formUnion(snapshot.entries.map(\.path))
+                continue
+            }
+            var seenPaths = Set<String>()
+            for entry in snapshot.entries {
+                guard WorkspaceRollbackJournalEntry.isSafeRelativePath(entry.path),
+                      seenPaths.insert(entry.path).inserted, entry.before.isSupported, entry.after.isSupported else {
+                    merged.unsupportedReasons.append("快照含损坏的路径或文件状态")
+                    continue
+                }
+                if var later = byPath[entry.path] {
+                    if entry.after != later.before {
+                        merged.unsupportedReasons.append("\(entry.path) 的连续写入之间存在人工或外部修改")
+                    }
+                    later.before = entry.before
+                    if entry.source != .controlledFileTool { later.source = entry.source }
+                    later.unsupportedReason = later.unsupportedReason ?? entry.unsupportedReason
+                    byPath[entry.path] = later
+                } else {
+                    byPath[entry.path] = entry
+                }
+            }
+        }
+        for path in foreignPaths.intersection(byPath.keys) {
+            merged.unsupportedReasons.append("\(path) 存在其他会话写入，默认不覆盖")
+        }
+        merged.entries = byPath.values.sorted { $0.path < $1.path }
+        return merged
+    }
+
     public static func preview(
         snapshot: WorkspaceRollbackSnapshot,
         current: [String: WorkspaceRollbackFileState],

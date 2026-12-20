@@ -8,9 +8,9 @@ import KWWKAI
 /// reads also run against a read-only root outside it (`ReadOnlyRoots`).
 struct ProjectFileTools: Sendable {
     let root: ScopedRoot
-    let workspaceRollback: WorkspaceRollbackStore?
-    let rollbackSessionID: String?
-    let rollbackMessageID: UUID?
+    var workspaceRollback: WorkspaceRollbackStore? = nil
+    var rollbackSessionID: String? = nil
+    var rollbackMessageID: UUID? = nil
     /// For a read-only root outside the project, the folder its paths are
     /// shown under, as the system prompt names it, so a result can be read
     /// again; nil for the project, whose paths are shown relative to it.

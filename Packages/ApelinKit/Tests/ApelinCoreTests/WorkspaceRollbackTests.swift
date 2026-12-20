@@ -102,6 +102,44 @@ struct WorkspaceRollbackTests {
         #expect(!WorkspaceRollbackPlanner.preview(snapshot: unknown, current: [:]).isSafeToApply)
     }
 
+    @Test("连续消息同路径写入、创建修改、创建删除按逆序合并")
+    func mergesSuffixInReverse() throws {
+        let first = UUID()
+        let second = UUID()
+        let third = UUID()
+        let middle = WorkspaceRollbackFileState(kind: .regular, digest: String(repeating: "c", count: 64), size: 4, mode: 0o644)
+        let one = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: first, entries: [
+            try entry(path: "edit", before: before, after: middle),
+            try entry(path: "created", before: .missing, after: middle),
+            try entry(path: "net-zero", before: .missing, after: middle),
+        ])
+        let two = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: second, entries: [
+            try entry(path: "edit", before: middle, after: after),
+            try entry(path: "created", before: middle, after: after),
+        ])
+        let three = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: third, entries: [
+            try entry(path: "net-zero", before: middle, after: .missing),
+        ])
+        let merged = WorkspaceRollbackPlanner.mergeSuffix([one, two, three], projectID: "p", sessionID: "s", messageID: first)
+        let preview = WorkspaceRollbackPlanner.preview(snapshot: merged, current: ["edit": after, "created": after, "net-zero": .missing])
+        #expect(preview.isSafeToApply)
+        #expect(preview.changes.map(\.path) == ["created", "edit"])
+        #expect(preview.changes.map(\.operation) == [.delete, .modify])
+        #expect(preview.changes.last?.to == before)
+    }
+
+    @Test("其他会话同路径写入与连续链中的人工修改均拒绝")
+    func refusesForeignAndBrokenChains() throws {
+        let id = UUID()
+        let one = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: id, entries: [try entry()])
+        let foreign = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "other", messageID: UUID(), entries: [try entry(before: after, after: before)])
+        let merged = WorkspaceRollbackPlanner.mergeSuffix([one, foreign], projectID: "p", sessionID: "s", messageID: id)
+        #expect(!merged.unsupportedReasons.isEmpty)
+        let broken = WorkspaceRollbackSnapshot(projectID: "p", sessionID: "s", messageID: UUID(), entries: [try entry()])
+        let chain = WorkspaceRollbackPlanner.mergeSuffix([one, broken], projectID: "p", sessionID: "s", messageID: id)
+        #expect(!chain.unsupportedReasons.isEmpty)
+    }
+
     @Test("absolute traversal git and NUL paths are rejected")
     func unsafePathsAreRejected() {
         for path in ["/tmp/x", "../x", "Sources/../x", "Sources/.git/config", "Sources/.GIT/config", "bad\0path", ""] {

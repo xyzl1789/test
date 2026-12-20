@@ -1326,11 +1326,9 @@ public actor AgentSession {
             }
             let repository = !steering && needsProjectContext
                 ? await runner.repositoryStatus(within: Self.repositoryStatusWait) : nil
-            if !steering, !configuration.project.isTemporary {
-                try await runner.beginWorkspaceMessage(item.id)
-                if await runner.saveCheckpoint(messageID: item.id, within: Self.checkpointWait) {
-                    await record(.checkpointSaved(id: item.id))
-                }
+            if !steering, !configuration.project.isTemporary,
+               await runner.saveCheckpoint(messageID: item.id, within: Self.checkpointWait) {
+                await record(.checkpointSaved(id: item.id))
             }
             var resolvedChoice: ResolvedProvider?
             var resolvedVision: ResolvedProvider?
@@ -1511,6 +1509,9 @@ public actor AgentSession {
                             await self?.recoverPendingHandoff(item.id)
                             await self?.runEnded()
                             return
+                        }
+                        if await self?.configuration.project.isTemporary == false {
+                            try await self?.runner.beginWorkspaceMessage(item.id)
                         }
                         try await agent.prompt(opening, images: images)
                     } catch {
