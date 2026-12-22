@@ -1,0 +1,245 @@
+# Build the pinned OpenMinis iSH native dependency only.
+# This workflow does not build, package, sign or release the test app.
+name: iSH native dependency
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ish-native-dependency
+  cancel-in-progress: false
+
+env:
+  OPENMINIS_REPOSITORY: https://github.com/OpenMinis/OpenMinis.git
+  OPENMINIS_COMMIT: 91901db77349579890c2449d607a19e93caf5274
+  ISH_REPOSITORY: https://github.com/OpenMinis/ish-arm64.git
+  ISH_COMMIT: 8a61cd5d3a6e226d6a56cfd556123b8658225f69
+  ISH_BRANCH: master
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+
+jobs:
+  build:
+    name: Build iSH for iOS arm64
+    runs-on: macos-14
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out test repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install python meson ninja llvm libarchive
+          llvm_prefix="$(brew --prefix llvm)"
+          export PATH="$llvm_prefix/bin:$PATH"
+          printf '%s/bin\n' "$llvm_prefix" >> "$GITHUB_PATH"
+          python3 --version
+          meson --version
+          ninja --version
+          clang --version | head -n 1
+          brew --prefix libarchive
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Fetch pinned OpenMinis source and iSH submodule
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/openminis"
+          rm -rf -- "${upstream:?}"
+          git init "$upstream"
+          git -C "$upstream" remote add origin "$OPENMINIS_REPOSITORY"
+          git -C "$upstream" fetch --no-tags --depth=1 origin "$OPENMINIS_COMMIT"
+          git -C "$upstream" checkout --detach "$OPENMINIS_COMMIT"
+
+          ish_url="$(git -C "$upstream" config -f .gitmodules --get submodule.deps/ish.url)"
+          ish_branch="$(git -C "$upstream" config -f .gitmodules --get submodule.deps/ish.branch)"
+          ish_gitlink="$(git -C "$upstream" ls-tree "$OPENMINIS_COMMIT" deps/ish | awk '{print $3}')"
+          if [[ "$ish_url" != "$ISH_REPOSITORY" || "$ish_branch" != "$ISH_BRANCH" ]]; then
+            echo "::error title=iSH submodule metadata::unexpected deps/ish URL or branch: $ish_url ($ish_branch)"
+            exit 1
+          fi
+          if [[ "$ish_gitlink" != "$ISH_COMMIT" ]]; then
+            echo "::error title=iSH submodule pin::OpenMinis gitlink is $ish_gitlink, expected $ISH_COMMIT"
+            exit 1
+          fi
+
+          git -C "$upstream" submodule sync --recursive
+          git -C "$upstream" submodule update --init --recursive deps/ish
+          ish_head="$(git -C "$upstream/deps/ish" rev-parse HEAD)"
+          if [[ "$ish_head" != "$ISH_COMMIT" ]]; then
+            echo "::error title=iSH submodule checkout::checked out $ish_head, expected $ISH_COMMIT"
+            exit 1
+          fi
+          for required in deps/build_ish.sh deps/build_aot.sh LICENSE THIRD_PARTY_LICENSES.md \
+              deps/ish/LICENSE.md deps/ish/LICENSE.IOS deps/ish/.gitmodules; do
+            if [[ ! -e "$upstream/$required" ]]; then
+              echo "::error title=OpenMinis source::$required is missing at the pinned commit"
+              exit 1
+            fi
+          done
+          if [[ ! -x "$upstream/deps/build_ish.sh" || ! -x "$upstream/deps/build_aot.sh" ]]; then
+            echo "::error title=OpenMinis source::the pinned build scripts are not executable"
+            exit 1
+          fi
+          echo "OPENMINIS_DIR=$upstream" >> "$GITHUB_ENV"
+          echo "OPENMINIS_SOURCE_COMMIT=$OPENMINIS_COMMIT" >> "$GITHUB_ENV"
+          echo "ISH_SOURCE_COMMIT=$ish_head" >> "$GITHUB_ENV"
+          echo "::notice::OpenMinis $OPENMINIS_COMMIT with ish-arm64 $ish_head"
+
+      - name: Build iSH libraries, VDSO and AOT archive
+        shell: bash
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/ish-build.log"
+          llvm_prefix="$(brew --prefix llvm)"
+          status=0
+          (
+            set -euo pipefail
+            export PATH="$llvm_prefix/bin:$PATH"
+            cd "$OPENMINIS_DIR"
+            ./deps/build_ish.sh release
+          ) 2>&1 | tee "$log" || status=${PIPESTATUS[0]}
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error title=iSH build::deps/build_ish.sh failed with exit $status"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 "$log" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+
+      - name: Verify iSH output and arm64 archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          libs=("$OPENMINIS_DIR"/deps/libs/*.a)
+          if [[ "${#libs[@]}" -eq 0 || ! -e "${libs[0]}" ]]; then
+            echo "::error title=iSH output::no static libraries were produced in deps/libs"
+            exit 1
+          fi
+          for required in libish.a libish_emu.a libfakefs.a libish_aot.a; do
+            if [[ ! -s "$OPENMINIS_DIR/deps/libs/$required" ]]; then
+              echo "::error title=iSH output::$required is missing or empty"
+              exit 1
+            fi
+          done
+          if [[ ! -s "$OPENMINIS_DIR/deps/resources/libvdso.so.elf" ]]; then
+            echo "::error title=iSH VDSO::deps/resources/libvdso.so.elf is missing; VDSO is required"
+            exit 1
+          fi
+          if [[ ! -d "$OPENMINIS_DIR/deps/include" || ! -f "$OPENMINIS_DIR/deps/include/ish/ish.h" ]]; then
+            echo "::error title=iSH headers::deps/include/ish/ish.h is missing"
+            exit 1
+          fi
+          for lib in "${libs[@]}"; do
+            info="$(lipo -info "$lib" 2>&1)" || {
+              echo "::error title=Static archive::lipo could not inspect $lib: $info"
+              exit 1
+            }
+            echo "$lib: $info"
+            if ! grep -Eq 'arm64([[:space:]]|$)' <<<"$info"; then
+              echo "::error title=Static archive::$lib does not contain arm64"
+              exit 1
+            fi
+          done
+          file "$OPENMINIS_DIR/deps/libs"/*.a "$OPENMINIS_DIR/deps/resources/libvdso.so.elf"
+          echo "::notice::verified ${#libs[@]} arm64 static archive(s), headers and VDSO"
+
+      - name: Collect native dependency artifact and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/ish-native-artifact"
+          rm -rf -- "${artifact:?}"
+          mkdir -p "$artifact/deps" "$artifact/provenance"
+          cp -R "$OPENMINIS_DIR/deps/libs" "$artifact/deps/"
+          cp -R "$OPENMINIS_DIR/deps/include" "$artifact/deps/"
+          cp -R "$OPENMINIS_DIR/deps/resources" "$artifact/deps/"
+          cp "$OPENMINIS_DIR/LICENSE" "$artifact/provenance/OpenMinis-LICENSE"
+          cp "$OPENMINIS_DIR/THIRD_PARTY_LICENSES.md" "$artifact/provenance/OpenMinis-THIRD_PARTY_LICENSES.md"
+          cp "$OPENMINIS_DIR/.gitmodules" "$artifact/provenance/OpenMinis.gitmodules"
+          cp "$OPENMINIS_DIR/deps/ish/.gitmodules" "$artifact/provenance/ish.gitmodules"
+          git -C "$OPENMINIS_DIR/deps/ish" submodule status --recursive > "$artifact/provenance/ISH-SUBMODULES.txt"
+
+          license_root="$artifact/provenance/ish-source-licenses"
+          mkdir -p "$license_root"
+          while IFS= read -r -d '' license; do
+            relative="${license#"$OPENMINIS_DIR/deps/ish/"}"
+            destination="$license_root/$relative"
+            mkdir -p "$(dirname "$destination")"
+            cp "$license" "$destination"
+          done < <(
+            find "$OPENMINIS_DIR/deps/ish" \
+              -path '*/.git' -prune -o \
+              -type f \( -iname 'LICENSE' -o -iname 'LICENSE.*' -o -iname 'LICENSE-*' \
+                -o -iname 'COPYING' -o -iname 'COPYING.*' \
+                -o -iname 'NOTICE' -o -iname 'NOTICE.*' \) -print0 | sort -z
+          )
+          find "$license_root" -type f -print | sort > "$artifact/provenance/ISH-LICENSE-FILES.txt"
+          if [[ -f "$OPENMINIS_DIR/NOTICE" ]]; then
+            cp "$OPENMINIS_DIR/NOTICE" "$artifact/provenance/OpenMinis-NOTICE"
+          else
+            cat > "$artifact/provenance/OpenMinis-NOTICE" <<'EOF'
+          The pinned OpenMinis commit has no repository-root NOTICE file.
+          See OpenMinis-LICENSE and OpenMinis-THIRD_PARTY_LICENSES.md for the
+          license texts and third-party notices shipped by the source repository.
+          EOF
+          fi
+          cat > "$artifact/provenance/SOURCE-COMMIT.txt" <<EOF
+          OpenMinis repository: $OPENMINIS_REPOSITORY
+          OpenMinis commit: $OPENMINIS_SOURCE_COMMIT
+          OpenMinis source: https://github.com/OpenMinis/OpenMinis/tree/$OPENMINIS_SOURCE_COMMIT
+          OpenMinis root license: GPL-3.0 (LICENSE)
+          OpenMinis third-party index: THIRD_PARTY_LICENSES.md
+
+          ish-arm64 repository: $ISH_REPOSITORY
+          ish-arm64 branch from .gitmodules: $ISH_BRANCH
+          ish-arm64 commit: $ISH_SOURCE_COMMIT
+          ish-arm64 source: https://github.com/OpenMinis/ish-arm64/tree/$ISH_SOURCE_COMMIT
+          ish-arm64 license: GPL-3.0 (LICENSE.md); contributions after 0e3a4144f93135c4fd618c8397d2cfd87194f69f are additionally GPL-2.0
+          ish-arm64 iOS terms: LICENSE.IOS (App Store terms conflict exception; GPL source and license text obligations remain)
+          ish-arm64 nested submodules: see ISH-SUBMODULES.txt and ish.gitmodules
+          ish-arm64 license inventory: see ISH-LICENSE-FILES.txt and ish-source-licenses/
+
+          Build entry point: deps/build_ish.sh release
+          AOT entry point: deps/build_aot.sh (called by build_ish.sh)
+          Rootfs entry point: deps/prepare_alpine_rootfs.sh (not run by this workflow)
+          Rootfs licensing: Alpine package licenses are an aggregate and are not included in this native-only artifact.
+
+          This artifact contains native dependency outputs and the source license/provenance materials collected above.
+          It is not a GPLv3 source archive; the pinned public repositories and their commits above are the corresponding
+          source locations. The test repository's own LICENSE remains MIT.
+          EOF
+          (
+            cd "$artifact"
+            find . -type f -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS
+          )
+          du -sh "$artifact"/*
+          echo "ISH_ARTIFACT_DIR=$artifact" >> "$GITHUB_ENV"
+
+      - name: Upload iSH native dependency artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ish-native-${{ github.sha }}
+          path: ${{ runner.temp }}/ish-native-artifact
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ish-native-build-log-${{ github.sha }}
+          path: ${{ runner.temp }}/ish-build.log
+          if-no-files-found: warn
+          retention-days: 7

@@ -506,5 +506,52 @@
       "accepted": "owner, 2026-10-17",
       "reason": "z2d（0.13.2，8787d71bac42）保持未修改，以 MPL-2.0 分发，仅在 libghostty.a 内静态链接应用。许可正文中的 GPL 家族用语仅来自 MPL-2.0 第 1.12 节对 Secondary License 的定义，并非其实际采用的许可证。声明保留上游仓库及提交作为源码位置，满足 MPL-2.0 第 3.2 节要求。见 Licenses/Compatibility.md；本次仅沿用上游对应提交的审查记录，不扩大例外范围。"
     }
+  },
+  "nativeDependencyReviews": {
+    "OpenMinis-iSH-arm64": {
+      "openminisRepository": "https://github.com/OpenMinis/OpenMinis",
+      "openminisRevision": "91901db77349579890c2449d607a19e93caf5274",
+      "openminisLicense": "GPL-3.0",
+      "openminisLicensePath": "LICENSE",
+      "openminisLicenseGitBlob": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+      "openminisThirdPartyPath": "THIRD_PARTY_LICENSES.md",
+      "openminisThirdPartyGitBlob": "83dc190d71b7adc8b59e9bd0d4930715abbf2a9a",
+      "ishRepository": "https://github.com/OpenMinis/ish-arm64",
+      "ishRevision": "8a61cd5d3a6e226d6a56cfd556123b8658225f69",
+      "ishLicense": "GPL-3.0; contributions after 0e3a4144f93135c4fd618c8397d2cfd87194f69f additionally GPL-2.0",
+      "ishLicenseFiles": {
+        "LICENSE.md": {
+          "license": "GPL-3.0 and additional GPL-2.0 relicensing notice",
+          "gitBlob": "21ee4d545a192e8400a4baa16301491450bd827d"
+        },
+        "LICENSE.IOS": {
+          "license": "App Store terms conflict exception; GPL source and license text obligations remain",
+          "gitBlob": "106cfd4667fac19391c49aebd1d4c96e04436d00"
+        }
+      },
+      "nestedSubmodules": [
+        {
+          "path": "deps/libapps",
+          "repository": "https://github.com/ish-app/libapps",
+          "revision": "b8cacae35e5b11d64bb736a053921c16ca7faf9e"
+        },
+        {
+          "path": "deps/libarchive",
+          "repository": "https://github.com/libarchive/libarchive",
+          "revision": "fc6563f5130d8a7ee1fc27c0e55baef35119f26c"
+        },
+        {
+          "path": "deps/linux",
+          "repository": "https://github.com/ish-app/linux",
+          "revision": "8ec9bf17f89c6dba818f3ed2427de4223e78644a",
+          "update": "none"
+        }
+      ],
+      "artifactLicenseInventory": "workflow artifact/provenance/ISH-LICENSE-FILES.txt",
+      "sourceManifest": "workflow artifact/provenance/ISH-SUBMODULES.txt",
+      "rootfs": "Alpine aarch64 minirootfs is downloaded by deps/prepare_alpine_rootfs.sh at build time; its package licenses are an aggregate and are not part of this native-only artifact.",
+      "linkedIntoApelin": false,
+      "reviewScope": "Native dependency artifact provenance only; if linked into an App or worker, perform a new component-by-component review and add shipped notices under Licenses/."
+    }
   }
 }

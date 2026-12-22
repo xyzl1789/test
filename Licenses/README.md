@@ -68,3 +68,12 @@ libgit2 and z2d (MPL-2.0, whose definition of "Secondary License" names the GNU 
 
 A new dependency's notices are added here in the same commit, one folder
 per component, and `Compatibility.md` gets a row for it.
+
+Native dependency artifacts are audited separately until they are linked into
+an Apelin target. The pinned OpenMinis/iSH native artifact records its GPLv3
+and GPLv2 licensing, `LICENSE.IOS`, nested submodule commits, and a recursive
+license-file inventory in `Documents/Research/ISH-Native-Dependency.md` and
+its workflow artifact. It is deliberately not added to `Licenses.json` yet:
+the current test App does not link iSH. When that changes, add each shipped
+component's full notice under `Licenses/` and update `review.json` before the
+build.
