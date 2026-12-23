@@ -69,7 +69,16 @@ jobs:
         run: |
           set -euo pipefail
           native="$RUNNER_TEMP/ish-native"
-          bash Scripts/prepare-ish-native.sh "$native"
+          native_log="$RUNNER_TEMP/ish-native-build.log"
+          if ! bash Scripts/prepare-ish-native.sh "$native" 2>&1 | tee "$native_log"; then
+            {
+              echo '### iSH native preparation failed'
+              echo '```text'
+              tail -n 160 "$native_log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           test -s "$native/SHA256SUMS"
           (cd "$native" && shasum -a 256 -c SHA256SUMS)
           if [[ -d "$native/deps/resources/RootfsPatch.bundle" ]]; then
@@ -77,6 +86,15 @@ jobs:
             cp -R "$native/deps/resources/RootfsPatch.bundle" Apelin/Resources/RootfsPatch.bundle
           fi
           echo "ISH_NATIVE_ROOT=$native" >> "$GITHUB_ENV"
+
+      - name: Upload iSH native failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ish-native-failure-${{ github.run_number }}
+          path: ${{ runner.temp }}/ish-native-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload iSH native provenance
         uses: actions/upload-artifact@v4
