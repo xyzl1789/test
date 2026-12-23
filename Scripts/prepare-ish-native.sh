@@ -19,21 +19,31 @@ mkdir -p "$output"
 
 git init "$source_dir"
 git -C "$source_dir" remote add origin "$openminis_repo"
+echo "fetching OpenMinis $openminis_commit"
 git -C "$source_dir" fetch --no-tags --depth=1 origin "$openminis_commit"
 git -C "$source_dir" checkout --detach "$openminis_commit"
 
 ish_url="$(git -C "$source_dir" config -f .gitmodules --get submodule.deps/ish.url)"
 ish_gitlink="$(git -C "$source_dir" ls-tree "$openminis_commit" deps/ish | awk '{print $3}')"
 ish_declared_branch="$(git -C "$source_dir" config -f .gitmodules --get submodule.deps/ish.branch)"
-[[ "$ish_url" == "$ish_repo" && "$ish_gitlink" == "$ish_commit" && "$ish_declared_branch" == "$ish_branch" ]]
+if [[ "$ish_url" != "$ish_repo" || "$ish_gitlink" != "$ish_commit" || "$ish_declared_branch" != "$ish_branch" ]]; then
+    echo "iSH pin mismatch: url=$ish_url gitlink=$ish_gitlink branch=$ish_declared_branch" >&2
+    exit 1
+fi
+echo "updating iSH submodule $ish_commit"
 git -C "$source_dir" submodule sync --recursive
 git -C "$source_dir" submodule update --init --recursive deps/ish
-[[ "$(git -C "$source_dir/deps/ish" rev-parse HEAD)" == "$ish_commit" ]]
+if [[ "$(git -C "$source_dir/deps/ish" rev-parse HEAD)" != "$ish_commit" ]]; then
+    echo "iSH checkout mismatch: $(git -C "$source_dir/deps/ish" rev-parse HEAD)" >&2
+    exit 1
+fi
 
 for required in deps/build_ish.sh deps/build_aot.sh LICENSE THIRD_PARTY_LICENSES.md \
     deps/ish/LICENSE.md deps/ish/LICENSE.IOS deps/ish/.gitmodules; do
     [[ -e "$source_dir/$required" ]] || { echo "missing pinned source: $required" >&2; exit 1; }
 done
+
+echo "building iSH static libraries"
 
 llvm_prefix="$(brew --prefix llvm)"
 export PATH="$llvm_prefix/bin:$PATH"
