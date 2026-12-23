@@ -178,18 +178,14 @@ final class IshSettingsController: UITableViewController {
 
     private func updateStatus() {
         let detail = status.version.map { "版本 \($0)" } ?? "未安装环境"
-        let state: String
-        switch status.state {
-        case .ready: state = "已校验"
-        case .downloading: state = "下载中"
-        case .failed: state = "失败，可重试"
-        case .reset: state = "已重置"
-        case .notConfigured: state = "未配置"
+        statusLabel.text = "状态：\(status.userMessage) · \(detail)"
+        statusLabel.textColor = switch status.state {
+        case .nativeUnavailable, .failed: .systemRed
+        case .launchable: .systemGreen
+        default: .secondaryLabel
         }
-        statusLabel.text = "状态：\(state) · \(detail)"
-        statusLabel.textColor = status.state == .failed ? .systemRed : .secondaryLabel
-        terminalButton.isEnabled = settings.enabled
-        resetButton.isEnabled = status.state != .notConfigured
+        terminalButton.isEnabled = settings.enabled && status.isLaunchable
+        resetButton.isEnabled = status.state != .notConfigured && status.state != .nativeUnavailable
     }
 
     private func download() {
@@ -238,6 +234,10 @@ final class IshSettingsController: UITableViewController {
 
     private func openTerminal() {
         saveFields()
+        guard status.isLaunchable else {
+            presentMessage(title: "iSH 尚未就绪", message: status.userMessage)
+            return
+        }
         IshTerminalPresenter.open(settings: settings, from: self)
     }
 }

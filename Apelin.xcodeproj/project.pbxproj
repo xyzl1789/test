@@ -876,6 +876,7 @@
 					"-lz",
 					"-framework",
 					JavaScriptCore,
+					"$(ISH_NATIVE_LINK_FLAGS)",
 				);
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test;
@@ -908,6 +909,7 @@
 					"-lz",
 					"-framework",
 					JavaScriptCore,
+					"$(ISH_NATIVE_LINK_FLAGS)",
 				);
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xyzl.apelin.test;

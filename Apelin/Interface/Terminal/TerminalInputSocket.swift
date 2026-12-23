@@ -162,25 +162,41 @@ struct TerminalGridSize: Equatable, Sendable {
 final class TerminalResizeRelay: @unchecked Sendable {
     private let lock = NSLock()
     private var service: ApelinService?
+    private var nativePTY: IshRuntimeGuestPTY?
     private var sessionID: String?
     private var lastSent: TerminalGridSize?
     private var pending: TerminalGridSize?
     private var inFlight = false
 
+    func configure(nativePTY: IshRuntimeGuestPTY) {
+        lock.lock()
+        self.nativePTY = nativePTY
+        service = nil
+        sessionID = nil
+        lastSent = nil
+        pending = nil
+        inFlight = false
+        lock.unlock()
+    }
+
     func configure(service: ApelinService, sessionID: String) {
         lock.lock()
+        nativePTY = nil
         self.service = service
         self.sessionID = sessionID
         lastSent = nil
         pending = nil
+        inFlight = false
         lock.unlock()
     }
 
     func reset() {
         lock.lock()
         service = nil
+        nativePTY = nil
         sessionID = nil
         pending = nil
+        inFlight = false
         lock.unlock()
     }
 
@@ -195,10 +211,11 @@ final class TerminalResizeRelay: @unchecked Sendable {
         let shouldStart = !inFlight
         inFlight = true
         let service = self.service
+        let nativePTY = self.nativePTY
         let sessionID = self.sessionID
         lock.unlock()
         guard shouldStart else { return }
-        guard let service, let sessionID else {
+        guard service != nil || nativePTY != nil else {
             lock.lock()
             inFlight = false
             lock.unlock()
@@ -207,11 +224,15 @@ final class TerminalResizeRelay: @unchecked Sendable {
         Task.detached { [weak self] in
             guard let self else { return }
             while let next = takeNext() {
-                try? await service.ptyResize(
-                    sessionID: sessionID,
-                    columns: next.columns,
-                    rows: next.rows
-                )
+                if let nativePTY {
+                    nativePTY.resizeColumns(UInt(next.columns), rows: UInt(next.rows))
+                } else if let service, let sessionID {
+                    try? await service.ptyResize(
+                        sessionID: sessionID,
+                        columns: next.columns,
+                        rows: next.rows
+                    )
+                }
             }
         }
     }

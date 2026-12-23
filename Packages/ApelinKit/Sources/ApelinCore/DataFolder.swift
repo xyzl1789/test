@@ -55,6 +55,16 @@ public struct DataFolder: Sendable, Equatable {
         ish.appendingPathComponent("downloads", isDirectory: true)
     }
 
+    /// `ish/rootfs/`, the imported guest rootfs. It is launchable only when
+    /// `.ish-rootfs-ready` exists inside this directory.
+    public var ishRootfs: URL {
+        ish.appendingPathComponent("rootfs", isDirectory: true)
+    }
+
+    public var ishRootfsReadyMarker: URL {
+        ishRootfs.appendingPathComponent(".ish-rootfs-ready")
+    }
+
     /// `Environment/Toolchains/`, the toolchain registry and job records.
     public var toolchains: URL {
         environment.appendingPathComponent("Toolchains", isDirectory: true)

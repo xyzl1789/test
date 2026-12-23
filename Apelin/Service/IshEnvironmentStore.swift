@@ -17,9 +17,11 @@ struct IshEnvironmentManifest: Codable, Equatable, Sendable {
 
 struct IshEnvironmentStatus: Equatable, Sendable {
     enum State: String, Sendable {
+        case nativeUnavailable
         case notConfigured
-        case ready
         case downloading
+        case rootfsNotImported
+        case launchable
         case failed
         case reset
     }
@@ -30,6 +32,29 @@ struct IshEnvironmentStatus: Equatable, Sendable {
     var downloadedBytes: Int64 = 0
     var totalBytes: Int64?
     var message: String?
+
+    var isLaunchable: Bool {
+        state == .launchable
+    }
+
+    var userMessage: String {
+        switch state {
+        case .nativeUnavailable:
+            return "iSH native runtime 尚未链接；当前 App 不能启动 guest。"
+        case .notConfigured:
+            return "请先配置 iSH 环境版本、下载地址和 SHA-256。"
+        case .downloading:
+            return "iSH rootfs 下载中。"
+        case .rootfsNotImported:
+            return "rootfs 归档已校验，但尚未导入 guest 数据目录。"
+        case .launchable:
+            return "iSH native runtime 和 rootfs 已就绪。"
+        case .failed:
+            return message ?? "iSH 环境不可用，请重试。"
+        case .reset:
+            return "iSH 环境已重置。"
+        }
+    }
 }
 
 enum IshEnvironmentError: LocalizedError {
@@ -62,15 +87,23 @@ final class IshEnvironmentStore: @unchecked Sendable {
     private let root: URL
     private let manifestURL: URL
     private let downloadsURL: URL
+    private let rootfsReadyMarker: URL
 
     init(dataFolder: DataFolder = .app, fileManager: FileManager = .default) {
         self.fileManager = fileManager
         root = dataFolder.ish
         manifestURL = dataFolder.ishManifest
         downloadsURL = dataFolder.ishDownloads
+        rootfsReadyMarker = dataFolder.ishRootfsReadyMarker
     }
 
     func status() -> IshEnvironmentStatus {
+        guard IshRuntimeNativeArtifactLinked() else {
+            return IshEnvironmentStatus(
+                state: .nativeUnavailable,
+                message: "native artifact revision: \(String(cString: IshRuntimeNativeArtifactRevision()))"
+            )
+        }
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(IshEnvironmentManifest.self, from: data)
         else { return IshEnvironmentStatus(state: .notConfigured) }
@@ -81,10 +114,18 @@ final class IshEnvironmentStore: @unchecked Sendable {
                 state: .failed,
                 version: manifest.version,
                 digest: manifest.sha256,
-                message: "已保存环境记录，但归档文件不存在，请重试下载。"
+                message: "已保存环境记录，但 rootfs 归档文件不存在，请重试下载。"
             )
         }
-        return IshEnvironmentStatus(state: .ready, version: manifest.version, digest: manifest.sha256)
+        guard fileManager.fileExists(atPath: rootfsReadyMarker.path) else {
+            return IshEnvironmentStatus(
+                state: .rootfsNotImported,
+                version: manifest.version,
+                digest: manifest.sha256,
+                message: "rootfs 归档已校验，但尚未导入 guest 数据目录。"
+            )
+        }
+        return IshEnvironmentStatus(state: .launchable, version: manifest.version, digest: manifest.sha256)
     }
 
     func install(_ manifest: IshEnvironmentManifest, progress: Progress? = nil) async throws -> IshEnvironmentManifest {

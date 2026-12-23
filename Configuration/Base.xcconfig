@@ -42,7 +42,12 @@ PACKAGE_SKIP_AUTO_EMBEDDING_STATIC_BINARY_FRAMEWORKS = YES
 // among them. A directory named here is not a compile-sources group; it is a
 // header the importer finds.
 SWIFT_INCLUDE_PATHS = $(inherited) $(SRCROOT)/Shared/XPCShim $(SRCROOT)/Shared/ProcessIdentity $(SRCROOT)/Shared/PetControl
-HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/Shared/ProcessIdentity $(SRCROOT)/Shared/PetControl
+HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/Shared/ProcessIdentity $(SRCROOT)/Shared/PetControl $(ISH_NATIVE_HEADER_PATH)
+
+// The native iSH tree is supplied by the fixed-source CI preparation step.
+// Local builds leave this empty; CI supplies the actual path and force-load flags.
+ISH_NATIVE_HEADER_PATH =
+ISH_NATIVE_LINK_FLAGS =
 
 // The string catalogue's settings, for every target rather than the app's
 // alone: this file is the project's only one, and the daemon and the workers

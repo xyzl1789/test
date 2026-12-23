@@ -58,6 +58,10 @@ DEB_OUTPUT          ?= $(ROOT_DIR)/build/Packages/$(PACKAGE_ID)_$(APP_VERSION)_$
 # reaches it through SWIFT_INCLUDE_PATHS in Configuration/Base.xcconfig; the
 # hand-rolled harness compile needs the same -I.
 XPC_SHIM_DIR        := $(ROOT_DIR)/Shared/XPCShim
+# CI sets this to the verified fixed OpenMinis/iSH native tree. Empty locally,
+# so the app remains buildable before the native runtime integration is linked.
+ISH_NATIVE_ROOT     ?=
+ISH_NATIVE_XCODE_SETTINGS := $(if $(strip $(ISH_NATIVE_ROOT)),ISH_NATIVE_ROOT="$(ISH_NATIVE_ROOT)" ISH_NATIVE_HEADER_PATH="$(ISH_NATIVE_ROOT)/deps/include" ISH_NATIVE_LINK_FLAGS="-force_load $(ISH_NATIVE_ROOT)/deps/libs/libish.a -force_load $(ISH_NATIVE_ROOT)/deps/libs/libish_emu.a -force_load $(ISH_NATIVE_ROOT)/deps/libs/libfakefs.a -force_load $(ISH_NATIVE_ROOT)/deps/libs/libish_aot.a -lsqlite3",)
 XCODEBUILD_WRAPPER  := $(ROOT_DIR)/Scripts/run-xcodebuild.sh
 DEB_PACKAGER        := $(ROOT_DIR)/Scripts/package-deb.sh
 DEVICE_INSTALLER    := $(ROOT_DIR)/Scripts/install-device.sh
@@ -183,6 +187,7 @@ XCODEBUILD := $(XCODEBUILD_WRAPPER) \
 	-derivedDataPath "$(DERIVED_DATA)" \
 	-skipMacroValidation \
 	-skipPackagePluginValidation \
+	$(ISH_NATIVE_XCODE_SETTINGS) \
 	CODE_SIGNING_ALLOWED=NO \
 	CODE_SIGNING_REQUIRED=NO \
 	CODE_SIGN_IDENTITY="" \

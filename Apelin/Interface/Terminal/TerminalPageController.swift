@@ -19,6 +19,7 @@ import UIKit
 final class TerminalPageController: UIViewController {
     private(set) var identity: TerminalIdentity
     private let initialInput: String?
+    private let nativePTY: IshRuntimeGuestPTY?
     private let appearance = TerminalAppearance.shared
     private var current: TerminalSession?
 
@@ -41,9 +42,10 @@ final class TerminalPageController: UIViewController {
     /// back: not on a re-entry, not when the app comes back to the front.
     private var isShowingEmptyState = false
 
-    init(identity: TerminalIdentity, initialInput: String? = nil) {
+    init(identity: TerminalIdentity, initialInput: String? = nil, nativePTY: IshRuntimeGuestPTY? = nil) {
         self.identity = identity
         self.initialInput = initialInput
+        self.nativePTY = nativePTY
         super.init(nibName: nil, bundle: nil)
         title = String(localized: "Terminal")
     }
@@ -225,6 +227,7 @@ final class TerminalPageController: UIViewController {
                 return
             }
             current = session
+            if let nativePTY { session.configureNativePTY(nativePTY) }
             bind(session)
         }
         attachCurrent()

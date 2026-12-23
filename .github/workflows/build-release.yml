@@ -53,13 +53,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          formulae=()
+          formulae=(python meson ninja llvm libarchive)
           command -v dpkg-deb >/dev/null 2>&1 || formulae+=(dpkg)
           command -v ldid >/dev/null 2>&1 || formulae+=(ldid)
           command -v zstd >/dev/null 2>&1 || formulae+=(zstd)
-          if (( ${#formulae[@]} > 0 )); then
-            brew install "${formulae[@]}"
+          brew install "${formulae[@]}"
+          python3 --version
+          meson --version
+          ninja --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build and verify fixed iSH native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          native="$RUNNER_TEMP/ish-native"
+          bash Scripts/prepare-ish-native.sh "$native"
+          test -s "$native/SHA256SUMS"
+          (cd "$native" && shasum -a 256 -c SHA256SUMS)
+          if [[ -d "$native/deps/resources/RootfsPatch.bundle" ]]; then
+            rm -rf -- Apelin/Resources/RootfsPatch.bundle
+            cp -R "$native/deps/resources/RootfsPatch.bundle" Apelin/Resources/RootfsPatch.bundle
           fi
+          echo "ISH_NATIVE_ROOT=$native" >> "$GITHUB_ENV"
+
+      - name: Upload iSH native provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: ish-native-provenance-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/ish-native/SHA256SUMS
+            ${{ runner.temp }}/ish-native/provenance/**
+          if-no-files-found: error
+          retention-days: 30
 
       # The system prompt is authored as Markdown; the Swift it compiles into
       # is generated before the build and committed back on a main push. The
@@ -108,7 +135,8 @@ jobs:
             CONFIGURATION=Release \
             SKIP_HARNESS=1 \
             BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
-            DERIVED_DATA="$RUNNER_TEMP/apelin-deriveddata" 2>&1 | tee "$RUNNER_TEMP/build.log"
+            DERIVED_DATA="$RUNNER_TEMP/apelin-deriveddata" \
+            ISH_NATIVE_ROOT="$ISH_NATIVE_ROOT" 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Report compiler errors
         if: failure()

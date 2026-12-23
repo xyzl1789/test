@@ -93,7 +93,10 @@ final class TerminalSession {
     var onRecordChange: ((TerminalSessionRecord?) -> Void)?
 
     private let openedAt: Date
+    private let initialInput: String?
     private var attachment = TerminalAttachment()
+    private var nativePTY: IshRuntimeGuestPTY?
+    private var nativeOutputSource: DispatchSourceRead?
     private var openTask: Task<Void, Error>?
     private var attachTask: Task<Void, Never>?
     private var attachToken = 0
@@ -121,7 +124,8 @@ final class TerminalSession {
     init(
         identity: TerminalIdentity,
         dataRoot: URL,
-        record: TerminalSessionRecord? = nil
+        record: TerminalSessionRecord? = nil,
+        initialInput: String? = nil
     ) {
         id = record?.id ?? UUID()
         self.identity = identity
@@ -130,6 +134,7 @@ final class TerminalSession {
         sessionID = record?.sessionID
         title = record?.title ?? identity.displayName
         openedAt = record?.openedAt ?? Date()
+        self.initialInput = initialInput
         if record != nil {
             // A record says the host had this task when it was written; whether
             // it still does is the attach's to say, so nothing here claims it.
@@ -185,7 +190,11 @@ final class TerminalSession {
 
     // MARK: - Attaching
 
-    /// Shows this session on a fresh surface: opens the shell when there is
+    func configureNativePTY(_ pty: IshRuntimeGuestPTY) {
+        nativePTY = pty
+        resize.configure(nativePTY: pty)
+    }
+
     /// none, then replays the task's history into `emulator` and follows it.
     func attach(emulator newEmulator: InMemoryTerminalSession, columns: Int, rows: Int) {
         attachToken += 1
@@ -225,6 +234,11 @@ final class TerminalSession {
     /// the close itself needs no answer. A shell still being opened is closed
     /// the moment it exists rather than left behind.
     func terminate() {
+        if let nativePTY {
+            nativePTY.stop()
+            finish(ending: .stopped)
+            return
+        }
         attachment.terminate()
         attachToken += 1
         attachTask?.cancel()
@@ -304,6 +318,10 @@ final class TerminalSession {
     }
 
     private func attachOnce(token: Int, columns: Int, rows: Int) async throws {
+        if let nativePTY {
+            try await attachNative(pty: nativePTY, token: token, columns: columns, rows: rows)
+            return
+        }
         try await ensureOpen(columns: columns, rows: rows)
         guard token == attachToken else { return }
         if isFinished {
@@ -395,7 +413,45 @@ final class TerminalSession {
         try await follow(token: token, taskID: taskID)
     }
 
-    /// Zero-wait attaches until the replay has reached the end the host named
+    private func attachNative(pty: IshRuntimeGuestPTY, token: Int, columns: Int, rows: Int) async throws {
+        guard token == attachToken, let emulator else { return }
+        guard pty.isRunning else { throw ApelinError(.unavailable, "iSH guest PTY 未运行") }
+        input.attach { data in pty.writeInput(data) }
+        pty.resizeColumns(UInt(columns), rows: UInt(rows))
+        pty.onExit = { [weak self] _, status in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                exitStatus = status >> 8
+                exitSignal = status & 0x7f == 0 ? nil : status & 0x7f
+                finish(ending: .exited(status: exitStatus, signal: exitSignal))
+            }
+        }
+        let source = DispatchSource.makeReadSource(fileDescriptor: pty.outputDescriptor, queue: .global(qos: .userInteractive))
+        source.setEventHandler { [weak self, weak pty] in
+            guard let pty else { return }
+            var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+            let count = buffer.withUnsafeMutableBytes { read(pty.outputDescriptor, $0.baseAddress, $0.count) }
+            guard count > 0 else { return }
+            let data = Data(buffer[0 ..< count])
+            Task { @MainActor [weak self] in
+                guard let self, token == attachToken, !Task.isCancelled else { return }
+                emulator.receive(data)
+                onChange?()
+            }
+        }
+        nativeOutputSource = source
+        source.activate()
+        attachment.recovered()
+        attachment.caughtUp()
+        input.endReplay()
+        input.setAccepting(true)
+        phase = .live
+        onChange?()
+        if let initialInput, !initialInput.isEmpty {
+            pty.writeInput(Data(initialInput.utf8))
+        }
+    }
+
     /// in the first batch — or, for a host that names none, until it answers
     /// nothing at all. Only then may the surface take keys: a query answered
     /// out of replayed output must not reach the shell as live input.
@@ -772,6 +828,11 @@ final class TerminalSession {
         input.endReplay()
         input.attach(nil)
         resize.reset()
+        nativeOutputSource?.cancel()
+        nativeOutputSource = nil
+        if ending != nil, nativePTY?.isRunning == true {
+            nativePTY?.stop()
+        }
         if let emulator {
             let runtime = UInt64(max(0, Date().timeIntervalSince(openedAt)) * 1000)
             emulator.finish(
