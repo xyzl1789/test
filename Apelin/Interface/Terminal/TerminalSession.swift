@@ -861,7 +861,7 @@ final class TerminalSession {
             columns: columns,
             rows: rows,
             projectID: target.projectID,
-            initialInput: nil,
+            initialInput: initialInput,
             relativePath: target.relativePath,
             workingDirectory: workingDirectory
         )

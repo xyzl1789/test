@@ -14,7 +14,7 @@ enum TerminalPresenter {
     /// page it already shows instead of stacking another one.
     private static weak var openPage: TerminalPageController?
 
-    static func open(directory: URL, projectRoot: URL? = nil, from presenter: UIViewController) {
+    static func open(directory: URL, projectRoot: URL? = nil, from presenter: UIViewController, initialInput: String? = nil) {
         let identity = TerminalIdentity.resolve(
             directory: directory,
             projectRoot: projectRoot,
@@ -24,7 +24,7 @@ enum TerminalPresenter {
             page.show(identity: identity)
             return
         }
-        let page = TerminalPageController(identity: identity)
+        let page = TerminalPageController(identity: identity, initialInput: initialInput)
         openPage = page
         presenter.presentPageFullScreen(page)
     }

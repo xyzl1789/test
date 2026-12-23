@@ -18,7 +18,7 @@ import UIKit
 @MainActor
 final class TerminalPageController: UIViewController {
     private(set) var identity: TerminalIdentity
-
+    private let initialInput: String?
     private let appearance = TerminalAppearance.shared
     private var current: TerminalSession?
 
@@ -41,8 +41,9 @@ final class TerminalPageController: UIViewController {
     /// back: not on a re-entry, not when the app comes back to the front.
     private var isShowingEmptyState = false
 
-    init(identity: TerminalIdentity) {
+    init(identity: TerminalIdentity, initialInput: String? = nil) {
         self.identity = identity
+        self.initialInput = initialInput
         super.init(nibName: nil, bundle: nil)
         title = String(localized: "Terminal")
     }

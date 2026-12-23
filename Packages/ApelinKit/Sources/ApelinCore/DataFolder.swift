@@ -38,6 +38,23 @@ public struct DataFolder: Sendable, Equatable {
         folder("Environment")
     }
 
+    /// iSH stays isolated from Apelin's development environment. The folder
+    /// contains only user-selected manifests and downloaded archives; no
+    /// Alpine rootfs is part of the application package.
+    public var ish: URL {
+        folder("ish")
+    }
+
+    /// `ish/environment.json`, the verified runtime metadata.
+    public var ishManifest: URL {
+        ish.appendingPathComponent("environment.json")
+    }
+
+    /// `ish/downloads/`, temporary and completed runtime archives.
+    public var ishDownloads: URL {
+        ish.appendingPathComponent("downloads", isDirectory: true)
+    }
+
     /// `Environment/Toolchains/`, the toolchain registry and job records.
     public var toolchains: URL {
         environment.appendingPathComponent("Toolchains", isDirectory: true)
